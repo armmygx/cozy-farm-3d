@@ -138,14 +138,20 @@ namespace CozyFarm.Editor
         private static GameObject BuildEditorScenePreview()
         {
             GameObject world = new GameObject("CozyFarm_3DWorld");
-            CozyModelFactory.CreatePart("MeadowGround", world.transform, PrimitiveType.Cube, new Vector3(0f, -0.35f, 0f), new Vector3(26f, 0.7f, 18f), CozyModelFactory.Hex("#A4D892"), Vector3.zero, 0f);
+            CozyModelFactory.CreatePart("MeadowGround", world.transform, PrimitiveType.Cube, new Vector3(5.5f, -0.35f, 0f), new Vector3(54f, 0.7f, 21f), CozyModelFactory.Hex("#A4D892"), Vector3.zero, 0f);
+            CozyModelFactory.BuildPlayerHouse3D(world.transform, new Vector3(-12.8f, 0f, 3.6f), 0, 0);
+            CozyModelFactory.BuildChickenCoopCompound(world.transform, new Vector3(-14.6f, 0f, -1.5f));
+            CozyModelFactory.BuildCowBarnCompound(world.transform, new Vector3(-14.6f, 0f, -5.4f));
             CozyModelFactory.CreatePart("PondPreview", world.transform, PrimitiveType.Cylinder, new Vector3(-1.35f, 0.08f, 0.35f), new Vector3(5.1f, 0.06f, 2.7f), CozyModelFactory.Hex("#8AC7FA"), Vector3.zero, 0.014f);
             CozyModelFactory.CreatePart("GardenBedPreview", world.transform, PrimitiveType.Cube, new Vector3(0.38f, 0.07f, -3.75f), new Vector3(10.1f, 0.14f, 4.15f), CozyModelFactory.Hex("#DFC99B"), Vector3.zero, 0f, true);
             CozyModelFactory.BuildRestaurant(world.transform, new Vector3(4.55f, 0f, 3.15f));
-            CozyModelFactory.BuildCozyTree(world.transform, new Vector3(-5.4f, 0f, -1.1f), "pear", 1.05f);
-            CozyModelFactory.BuildCozyTree(world.transform, new Vector3(-2.7f, 0f, 4.2f), "pear", 1.05f);
-            CozyModelFactory.BuildCozyTree(world.transform, new Vector3(-0.3f, 0f, 4.3f), "apple", 1.08f);
-            CozyModelFactory.BuildDuckling(world.transform, new Vector3(-1.5f, 0.14f, 0.35f));
+            CozyModelFactory.CreatePart("RiverPreview", world.transform, PrimitiveType.Cube, new Vector3(11.0f, 0.02f, -1.2f), new Vector3(2.4f, 0.07f, 17.5f), CozyModelFactory.Hex("#38BDF8"), Vector3.zero, 0f);
+            CozyModelFactory.CreatePart("BridgePreview", world.transform, PrimitiveType.Cube, new Vector3(11.0f, 0.14f, 0f), new Vector3(3.8f, 0.14f, 3.5f), CozyModelFactory.Hex("#BA8C57"), Vector3.zero, 0.013f, true);
+            CozyModelFactory.BuildVillageBuilding(world.transform, new Vector3(16.5f, 0f, 4.3f), "school");
+            CozyModelFactory.BuildVillageBuilding(world.transform, new Vector3(21.5f, 0f, 4.3f), "hospital");
+            CozyModelFactory.BuildVillageBuilding(world.transform, new Vector3(26.5f, 0f, 4.3f), "police");
+            CozyModelFactory.BuildVillageBuilding(world.transform, new Vector3(16.5f, 0f, -4.3f), "shop");
+            CozyModelFactory.BuildVillageBuilding(world.transform, new Vector3(22.5f, 0f, -4.3f), "agri");
             GameObject twig = CozyModelFactory.BuildTwigCharacter(world.transform, out _, out _, out _, out _, out _);
             twig.transform.position = new Vector3(2.5f, 0f, -0.2f);
             twig.transform.eulerAngles = new Vector3(0f, 180f, 0f);

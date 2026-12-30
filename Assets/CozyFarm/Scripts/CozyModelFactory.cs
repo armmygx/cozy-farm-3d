@@ -259,8 +259,8 @@ namespace CozyFarm
             int eyeIdx = Mathf.Clamp(app.eye, 0, CozyAppearanceOptions.EyeHex.Length - 1);
             int hairIdx = Mathf.Clamp(app.hair, 0, CozyAppearanceOptions.HairHex.Length - 1);
             int faceIdx = Mathf.Clamp(app.face, 0, 9);
-            int hatIdx = Mathf.Clamp(app.hat, 0, 9);
-            int topIdx = Mathf.Clamp(app.top, 0, 9);
+            int hatIdx = Mathf.Clamp(app.hat, 0, CozyAppearanceOptions.HatNames.Length - 1);
+            int topIdx = Mathf.Clamp(app.top, 0, CozyAppearanceOptions.TopNames.Length - 1);
             int botIdx = Mathf.Clamp(app.bottom, 0, 9);
             int shoeIdx = Mathf.Clamp(app.shoes, 0, 9);
             bool isFemale = app.gender == 1;
@@ -281,19 +281,19 @@ namespace CozyFarm
 
             // --- ชุดท่อนล่าง (0 ขาสั้น / 1 ขายาว / 2 กระโปรง) ---
             int botStyle = CozyAppearanceOptions.BottomStyle[botIdx];
-            if (botStyle == 0) // ขาสั้น + ขาผิว
+            if (botStyle == 0)
             {
                 CreatePart("LegSkinL", visualRoot, PrimitiveType.Cylinder, new Vector3(-0.14f, 0.22f, 0f), new Vector3(0.13f, 0.08f, 0.13f), skinCol, Vector3.zero, 0.011f);
                 CreatePart("LegSkinR", visualRoot, PrimitiveType.Cylinder, new Vector3(0.14f, 0.22f, 0f), new Vector3(0.13f, 0.08f, 0.13f), skinCol, Vector3.zero, 0.011f);
                 CreatePart("Shorts", visualRoot, PrimitiveType.Sphere, new Vector3(0f, 0.33f, 0f), new Vector3(0.43f, 0.24f, 0.37f), botCol, Vector3.zero, 0.014f);
             }
-            else if (botStyle == 1) // กางเกงขายาว
+            else if (botStyle == 1)
             {
                 CreatePart("PantLegL", visualRoot, PrimitiveType.Cylinder, new Vector3(-0.14f, 0.23f, 0f), new Vector3(0.16f, 0.11f, 0.16f), botCol, Vector3.zero, 0.013f);
                 CreatePart("PantLegR", visualRoot, PrimitiveType.Cylinder, new Vector3(0.14f, 0.23f, 0f), new Vector3(0.16f, 0.11f, 0.16f), botCol, Vector3.zero, 0.013f);
                 CreatePart("PantsHip", visualRoot, PrimitiveType.Sphere, new Vector3(0f, 0.34f, 0f), new Vector3(0.43f, 0.24f, 0.37f), botCol, Vector3.zero, 0.014f);
             }
-            else // กระโปรงบานน่ารัก
+            else
             {
                 CreatePart("LegSkinL", visualRoot, PrimitiveType.Cylinder, new Vector3(-0.13f, 0.22f, 0f), new Vector3(0.12f, 0.08f, 0.12f), skinCol, Vector3.zero, 0.011f);
                 CreatePart("LegSkinR", visualRoot, PrimitiveType.Cylinder, new Vector3(0.13f, 0.22f, 0f), new Vector3(0.12f, 0.08f, 0.12f), skinCol, Vector3.zero, 0.011f);
@@ -301,29 +301,37 @@ namespace CozyFarm
                 CreatePart("SkirtHem", visualRoot, PrimitiveType.Cylinder, new Vector3(0f, 0.26f, 0f), new Vector3(0.54f, 0.04f, 0.49f), Color.Lerp(botCol, Color.white, 0.22f), Vector3.zero, 0.012f);
             }
 
-            // --- ชุดท่อนบน (10 แบบ) ---
+            // --- ชุดท่อนบน (พื้นฐาน 10 แบบ + แฟชั่นคราฟพิเศษ 4 แบบ) ---
             int topStyle = CozyAppearanceOptions.TopStyle[topIdx];
             Color sleeveCol = topMain;
-            if (topStyle == 0) // เสื้อกั๊ก + เชิ้ตครีมด้านใน
+            if (topStyle == 0)
             {
                 CreatePart("ShirtInner", visualRoot, PrimitiveType.Sphere, new Vector3(0f, 0.52f, 0.03f), new Vector3(0.44f, 0.42f, 0.38f), topAcc, Vector3.zero, 0.013f);
                 CreatePart("VestBody", visualRoot, PrimitiveType.Sphere, new Vector3(0f, 0.52f, -0.01f), new Vector3(0.50f, 0.42f, 0.42f), topMain, Vector3.zero, 0.016f, true);
+                if (topIdx == 12) // กิโมโนซากุระ: สายคาดเอวโอบิสีแดง
+                    CreatePart("KimonoObi", visualRoot, PrimitiveType.Cylinder, new Vector3(0f, 0.44f, 0f), new Vector3(0.49f, 0.055f, 0.43f), topAcc, Vector3.zero, 0.012f);
                 sleeveCol = Color.Lerp(topMain, Color.white, 0.15f);
             }
-            else if (topStyle == 2) // ฮู้ดดี้มีกระเป๋าหน้า
+            else if (topStyle == 2)
             {
                 CreatePart("HoodieBody", visualRoot, PrimitiveType.Sphere, new Vector3(0f, 0.52f, 0f), new Vector3(0.51f, 0.44f, 0.43f), topMain, Vector3.zero, 0.016f);
                 CreatePart("FrontPocket", visualRoot, PrimitiveType.Cube, new Vector3(0f, 0.43f, 0.19f), new Vector3(0.24f, 0.11f, 0.06f), topAcc, Vector3.zero, 0.01f, true);
                 CreatePart("BackHood", visualRoot, PrimitiveType.Sphere, new Vector3(0f, 0.72f, -0.15f), new Vector3(0.34f, 0.15f, 0.18f), topAcc, Vector3.zero, 0.012f);
             }
-            else if (topStyle == 3) // เสื้อลายทางกะลาสี
+            else if (topStyle == 3)
             {
-                CreatePart("StripeBase", visualRoot, PrimitiveType.Sphere, new Vector3(0f, 0.52f, 0f), new Vector3(0.48f, 0.42f, 0.41f), topAcc, Vector3.zero, 0.015f);
-                CreatePart("Stripe1", visualRoot, PrimitiveType.Cylinder, new Vector3(0f, 0.56f, 0f), new Vector3(0.47f, 0.03f, 0.40f), topMain, Vector3.zero, 0.01f);
-                CreatePart("Stripe2", visualRoot, PrimitiveType.Cylinder, new Vector3(0f, 0.45f, 0f), new Vector3(0.46f, 0.03f, 0.39f), topMain, Vector3.zero, 0.01f);
-                CreatePart("SailorCollar", visualRoot, PrimitiveType.Cube, new Vector3(0f, 0.67f, -0.03f), new Vector3(0.34f, 0.06f, 0.30f), topMain, Vector3.zero, 0.011f, true);
+                CreatePart("StripeBase", visualRoot, PrimitiveType.Sphere, new Vector3(0f, 0.52f, 0f), new Vector3(0.48f, 0.42f, 0.41f), topIdx == 13 ? topMain : topAcc, Vector3.zero, 0.015f);
+                CreatePart("Stripe1", visualRoot, PrimitiveType.Cylinder, new Vector3(0f, 0.56f, 0f), new Vector3(0.47f, 0.035f, 0.40f), topIdx == 13 ? topAcc : topMain, Vector3.zero, 0.01f);
+                CreatePart("Stripe2", visualRoot, PrimitiveType.Cylinder, new Vector3(0f, 0.45f, 0f), new Vector3(0.46f, 0.035f, 0.39f), topIdx == 13 ? topAcc : topMain, Vector3.zero, 0.01f);
+                if (topIdx == 13) // ชุดผึ้งน้อยมีปีกใสข้างหลัง!
+                {
+                    CreatePart("BeeWingL", visualRoot, PrimitiveType.Sphere, new Vector3(-0.14f, 0.60f, -0.22f), new Vector3(0.18f, 0.24f, 0.05f), Hex("#E0F2FE"), new Vector3(0f, 20f, 22f), 0.008f);
+                    CreatePart("BeeWingR", visualRoot, PrimitiveType.Sphere, new Vector3(0.14f, 0.60f, -0.22f), new Vector3(0.18f, 0.24f, 0.05f), Hex("#E0F2FE"), new Vector3(0f, -20f, -22f), 0.008f);
+                }
+                else
+                    CreatePart("SailorCollar", visualRoot, PrimitiveType.Cube, new Vector3(0f, 0.67f, -0.03f), new Vector3(0.34f, 0.06f, 0.30f), topMain, Vector3.zero, 0.011f, true);
             }
-            else if (topStyle == 4) // ชุดเอี๊ยมยีนส์
+            else if (topStyle == 4)
             {
                 CreatePart("InnerTee", visualRoot, PrimitiveType.Sphere, new Vector3(0f, 0.53f, 0f), new Vector3(0.47f, 0.42f, 0.40f), topAcc, Vector3.zero, 0.014f);
                 CreatePart("OverallsBib", visualRoot, PrimitiveType.Cube, new Vector3(0f, 0.49f, 0.02f), new Vector3(0.36f, 0.28f, 0.40f), topMain, Vector3.zero, 0.015f, true);
@@ -331,27 +339,36 @@ namespace CozyFarm
                 CreatePart("ButtonR", visualRoot, PrimitiveType.Sphere, new Vector3(0.11f, 0.60f, 0.22f), Vector3.one * 0.05f, Hex("#FACC15"), Vector3.zero, 0f);
                 sleeveCol = topAcc;
             }
-            else if (topStyle == 7) // ผ้ากันเปื้อนคาเฟ่
+            else if (topStyle == 7)
             {
                 CreatePart("BaseShirt", visualRoot, PrimitiveType.Sphere, new Vector3(0f, 0.52f, 0f), new Vector3(0.48f, 0.42f, 0.40f), topAcc, Vector3.zero, 0.015f);
                 CreatePart("ApronFront", visualRoot, PrimitiveType.Cube, new Vector3(0f, 0.47f, 0.14f), new Vector3(0.30f, 0.32f, 0.14f), topMain, Vector3.zero, 0.013f, true);
+                if (topIdx == 10) // เมดคาเฟ่มีโบว์อกสีชมพู
+                    CreatePart("MaidBow", visualRoot, PrimitiveType.Cube, new Vector3(0f, 0.63f, 0.21f), new Vector3(0.15f, 0.08f, 0.06f), Hex("#EC4899"), Vector3.zero, 0.008f, true);
                 sleeveCol = topAcc;
             }
-            else if (topStyle == 8) // เสื้อกล้ามรับลมร้อน
+            else if (topStyle == 8)
             {
                 CreatePart("TankTop", visualRoot, PrimitiveType.Sphere, new Vector3(0f, 0.52f, 0f), new Vector3(0.46f, 0.41f, 0.39f), topMain, Vector3.zero, 0.015f);
                 CreatePart("TankTrim", visualRoot, PrimitiveType.Cylinder, new Vector3(0f, 0.66f, 0f), new Vector3(0.34f, 0.03f, 0.31f), topAcc, Vector3.zero, 0.01f);
                 sleeveCol = skinCol;
             }
-            else // เสื้อยืด / สเวตเตอร์ / แจ็กเก็ต
+            else
             {
                 CreatePart("ShirtMain", visualRoot, PrimitiveType.Sphere, new Vector3(0f, 0.52f, 0f), new Vector3(0.49f, 0.43f, 0.41f), topMain, Vector3.zero, 0.016f);
                 CreatePart("CollarRing", visualRoot, PrimitiveType.Cylinder, new Vector3(0f, 0.68f, 0.01f), new Vector3(0.30f, 0.035f, 0.28f), topAcc, Vector3.zero, 0.01f);
                 if (topStyle == 6)
+                {
                     CreatePart("ZipLine", visualRoot, PrimitiveType.Cube, new Vector3(0f, 0.51f, 0.21f), new Vector3(0.04f, 0.30f, 0.03f), topAcc, Vector3.zero, 0f);
+                    if (topIdx == 11) // โค้ทกัปตันทะเลอินธนูทอง
+                    {
+                        CreatePart("EpauletL", visualRoot, PrimitiveType.Cube, new Vector3(-0.22f, 0.67f, 0f), new Vector3(0.12f, 0.05f, 0.16f), Hex("#FACC15"), Vector3.zero, 0.008f, true);
+                        CreatePart("EpauletR", visualRoot, PrimitiveType.Cube, new Vector3(0.22f, 0.67f, 0f), new Vector3(0.12f, 0.05f, 0.16f), Hex("#FACC15"), Vector3.zero, 0.008f, true);
+                    }
+                }
             }
 
-            // --- แขนซ้าย-ขวา (รองรับท่าชูไอเท็มเหนือหัวดุ๊กดิ๊ก!) ---
+            // --- แขนซ้าย-ขวา ---
             GameObject lArmPivot = new GameObject("LeftArmPivot");
             lArmPivot.transform.SetParent(visualRoot, false);
             lArmPivot.transform.localPosition = new Vector3(-0.28f, 0.62f, 0f);
@@ -366,11 +383,11 @@ namespace CozyFarm
             CreatePart("HandR", rArmPivot.transform, PrimitiveType.Sphere, new Vector3(0.08f, -0.22f, 0f), new Vector3(0.15f, 0.15f, 0.15f), skinCol, Vector3.zero, 0.013f);
             rightArm = rArmPivot.transform;
 
-            // --- หัว Chibi + หู + จมูก ---
-            CreatePart("ChibiHead", visualRoot, PrimitiveType.Sphere, new Vector3(0f, 1.00f, 0f), new Vector3(0.68f, 0.62f, 0.64f), skinCol, Vector3.zero, 0.017f);
-            CreatePart("EarL", visualRoot, PrimitiveType.Sphere, new Vector3(-0.34f, 0.98f, 0f), new Vector3(0.13f, 0.15f, 0.11f), skinShade, Vector3.zero, 0.012f);
-            CreatePart("EarR", visualRoot, PrimitiveType.Sphere, new Vector3(0.34f, 0.98f, 0f), new Vector3(0.13f, 0.15f, 0.11f), skinShade, Vector3.zero, 0.012f);
-            CreatePart("Nose", visualRoot, PrimitiveType.Sphere, new Vector3(0f, 0.95f, 0.32f), new Vector3(0.07f, 0.06f, 0.07f), skinShade, Vector3.zero, 0.006f);
+            // --- หัว Chibi + หู + จมูกเล็กน่ารักสไตล์คน ---
+            CreatePart("ChibiHead", visualRoot, PrimitiveType.Sphere, new Vector3(0f, 1.00f, 0f), new Vector3(0.67f, 0.62f, 0.63f), skinCol, Vector3.zero, 0.017f);
+            CreatePart("EarL", visualRoot, PrimitiveType.Sphere, new Vector3(-0.33f, 0.97f, 0f), new Vector3(0.11f, 0.14f, 0.09f), skinShade, Vector3.zero, 0.011f);
+            CreatePart("EarR", visualRoot, PrimitiveType.Sphere, new Vector3(0.33f, 0.97f, 0f), new Vector3(0.11f, 0.14f, 0.09f), skinShade, Vector3.zero, 0.011f);
+            CreatePart("Nose", visualRoot, PrimitiveType.Sphere, new Vector3(0f, 0.95f, 0.315f), new Vector3(0.036f, 0.030f, 0.034f), skinShade, Vector3.zero, 0.004f);
 
             // --- หน้าตา 10 แบบ + สีตา 10 สี + คิ้ว + ตาขาว + ขนตา ---
             BuildFaceExpression(visualRoot, faceIdx, eyeCol, hairCol, isFemale);
@@ -380,7 +397,6 @@ namespace CozyFarm
             CreatePart("HairBangs", visualRoot, PrimitiveType.Sphere, new Vector3(0f, 1.16f, 0.22f), new Vector3(0.46f, 0.16f, 0.22f), hairCol, new Vector3(14f, 0f, 0f), 0.013f);
             if (isFemale)
             {
-                // ปอยผมยาวด้านข้าง + มัดหางม้า/ปอยผมหลังน่ารัก
                 CreatePart("SideLockL", visualRoot, PrimitiveType.Capsule, new Vector3(-0.32f, 0.91f, 0.14f), new Vector3(0.14f, 0.19f, 0.15f), hairCol, new Vector3(6f, 0f, 8f), 0.013f);
                 CreatePart("SideLockR", visualRoot, PrimitiveType.Capsule, new Vector3(0.32f, 0.91f, 0.14f), new Vector3(0.14f, 0.19f, 0.15f), hairCol, new Vector3(6f, 0f, -8f), 0.013f);
                 CreatePart("Ponytail", visualRoot, PrimitiveType.Sphere, new Vector3(0f, 0.92f, -0.36f), new Vector3(0.28f, 0.34f, 0.24f), hairCol, new Vector3(-18f, 0f, 0f), 0.014f);
@@ -391,7 +407,7 @@ namespace CozyFarm
                 CreatePart("HairTuftR", visualRoot, PrimitiveType.Sphere, new Vector3(0.30f, 1.03f, 0.12f), new Vector3(0.18f, 0.22f, 0.20f), hairCol, new Vector3(0, 0, -18f), 0.013f);
             }
 
-            // --- หมวก / เครื่องประดับหัว 10 แบบ ---
+            // --- หมวก / เครื่องประดับหัว (10 แบบ + 4 แบบคราฟพิเศษ) ---
             BuildHeadwear(visualRoot, hatIdx, hairCol, isFemale);
 
             // --- จุดชูไอเท็มเหนือหัว (Held Item Socket) ---
@@ -566,10 +582,40 @@ namespace CozyFarm
                 CreatePart("CatEarL", vis, PrimitiveType.Cube, new Vector3(-0.23f, 1.33f, 0.05f), new Vector3(0.16f, 0.18f, 0.10f), hairCol, new Vector3(0, 0, 22f), 0.012f, true);
                 CreatePart("CatEarR", vis, PrimitiveType.Cube, new Vector3(0.23f, 1.33f, 0.05f), new Vector3(0.16f, 0.18f, 0.10f), hairCol, new Vector3(0, 0, -22f), 0.012f, true);
             }
-            else // หมวกบักเก็ตสีฟ้าพาสเทล
+            else if (hat == 9) // หมวกบักเก็ตสีฟ้าพาสเทล
             {
                 CreatePart("BucketBrim", vis, PrimitiveType.Cylinder, new Vector3(0f, 1.15f, 0f), new Vector3(0.86f, 0.04f, 0.84f), Hex("#5B8DEF"), Vector3.zero, 0.014f);
                 CreatePart("BucketTop", vis, PrimitiveType.Cylinder, new Vector3(0f, 1.26f, 0f), new Vector3(0.66f, 0.11f, 0.64f), Hex("#5B8DEF"), Vector3.zero, 0.014f);
+            }
+            else if (hat == 10) // มงกุฎราชาฟาร์มทองคำ
+            {
+                CreatePart("HairCrown", vis, PrimitiveType.Sphere, new Vector3(0f, 1.13f, -0.02f), new Vector3(0.70f, 0.44f, 0.68f), hairCol, Vector3.zero, 0.015f);
+                CreatePart("CrownRing", vis, PrimitiveType.Cylinder, new Vector3(0f, 1.31f, 0f), new Vector3(0.46f, 0.07f, 0.46f), Hex("#FACC15"), Vector3.zero, 0.013f);
+                for (int i = 0; i < 5; i++)
+                {
+                    float a = i * 72f * Mathf.Deg2Rad;
+                    CreatePart("CrownSpike" + i, vis, PrimitiveType.Sphere, new Vector3(Mathf.Sin(a) * 0.18f, 1.40f, Mathf.Cos(a) * 0.18f), new Vector3(0.09f, 0.13f, 0.09f), Hex("#FDE047"), Vector3.zero, 0.008f);
+                }
+                CreatePart("CrownRuby", vis, PrimitiveType.Sphere, new Vector3(0f, 1.32f, 0.23f), Vector3.one * 0.08f, Hex("#EF4444"), Vector3.zero, 0f);
+            }
+            else if (hat == 11) // หมวกแม่มดพฤกษา
+            {
+                CreatePart("WitchBrim", vis, PrimitiveType.Cylinder, new Vector3(0f, 1.18f, 0f), new Vector3(1.12f, 0.025f, 1.08f), Hex("#6B21A8"), Vector3.zero, 0.015f);
+                CreatePart("WitchBand", vis, PrimitiveType.Cylinder, new Vector3(0f, 1.24f, 0f), new Vector3(0.58f, 0.04f, 0.56f), Hex("#FACC15"), Vector3.zero, 0.01f);
+                CreatePart("WitchCone", vis, PrimitiveType.Capsule, new Vector3(0f, 1.46f, -0.04f), new Vector3(0.42f, 0.28f, 0.40f), Hex("#7E22CE"), new Vector3(-16f, 0f, 0f), 0.014f);
+            }
+            else if (hat == 12) // หมวกกัปตันโจรสลัดทะเล
+            {
+                CreatePart("CapBase", vis, PrimitiveType.Cube, new Vector3(0f, 1.25f, 0f), new Vector3(0.86f, 0.18f, 0.72f), Hex("#1E293B"), Vector3.zero, 0.015f, true);
+                CreatePart("GoldEmblem", vis, PrimitiveType.Sphere, new Vector3(0f, 1.27f, 0.37f), new Vector3(0.14f, 0.14f, 0.05f), Hex("#FACC15"), Vector3.zero, 0.008f);
+            }
+            else // ที่คาดผมหนวดผึ้งน้อยดุ๊กดิ๊ก (hat == 13)
+            {
+                CreatePart("HairCrown", vis, PrimitiveType.Sphere, new Vector3(0f, 1.13f, -0.02f), new Vector3(0.70f, 0.44f, 0.68f), hairCol, Vector3.zero, 0.015f);
+                CreatePart("AntStemL", vis, PrimitiveType.Cylinder, new Vector3(-0.14f, 1.42f, 0.05f), new Vector3(0.03f, 0.14f, 0.03f), Hex("#1F2937"), new Vector3(0f, 0f, 14f), 0f);
+                CreatePart("AntStemR", vis, PrimitiveType.Cylinder, new Vector3(0.14f, 1.42f, 0.05f), new Vector3(0.03f, 0.14f, 0.03f), Hex("#1F2937"), new Vector3(0f, 0f, -14f), 0f);
+                CreatePart("AntBallL", vis, PrimitiveType.Sphere, new Vector3(-0.18f, 1.56f, 0.05f), Vector3.one * 0.13f, Hex("#FACC15"), Vector3.zero, 0.01f);
+                CreatePart("AntBallR", vis, PrimitiveType.Sphere, new Vector3(0.18f, 1.56f, 0.05f), Vector3.one * 0.13f, Hex("#FACC15"), Vector3.zero, 0.01f);
             }
         }
 
@@ -582,12 +628,16 @@ namespace CozyFarm
             GameObject root = new GameObject("HeldItem3D_" + itemKey);
             root.transform.SetParent(parent, false);
 
-            if (itemKey == CozyItemDB.WateringCan)
+            if (CozyItemDB.IsWateringCan(itemKey))
             {
-                CreatePart("CanBody", root.transform, PrimitiveType.Cylinder, Vector3.zero, new Vector3(0.32f, 0.16f, 0.32f), Hex("#3B82F6"), Vector3.zero, 0.012f);
-                CreatePart("CanSpout", root.transform, PrimitiveType.Cylinder, new Vector3(0.22f, 0.06f, 0f), new Vector3(0.07f, 0.16f, 0.07f), Hex("#93C5FD"), new Vector3(0f, 0f, -52f), 0.01f);
+                Color bodyC = itemKey == CozyItemDB.WateringCanGold ? Hex("#F59E0B") :
+                              itemKey == CozyItemDB.WateringCanSilver ? Hex("#94A3B8") : Hex("#3B82F6");
+                Color spoutC = itemKey == CozyItemDB.WateringCanGold ? Hex("#FEF08A") :
+                               itemKey == CozyItemDB.WateringCanSilver ? Hex("#E2E8F0") : Hex("#93C5FD");
+                CreatePart("CanBody", root.transform, PrimitiveType.Cylinder, Vector3.zero, new Vector3(0.32f, 0.16f, 0.32f), bodyC, Vector3.zero, 0.012f);
+                CreatePart("CanSpout", root.transform, PrimitiveType.Cylinder, new Vector3(0.22f, 0.06f, 0f), new Vector3(0.07f, 0.16f, 0.07f), spoutC, new Vector3(0f, 0f, -52f), 0.01f);
                 CreatePart("CanRose", root.transform, PrimitiveType.Sphere, new Vector3(0.34f, 0.16f, 0f), Vector3.one * 0.12f, Hex("#FACC15"), Vector3.zero, 0.01f);
-                CreatePart("CanHandle", root.transform, PrimitiveType.Cube, new Vector3(-0.18f, 0.05f, 0f), new Vector3(0.12f, 0.22f, 0.06f), Hex("#60A5FA"), Vector3.zero, 0.01f, true);
+                CreatePart("CanHandle", root.transform, PrimitiveType.Cube, new Vector3(-0.18f, 0.05f, 0f), new Vector3(0.12f, 0.22f, 0.06f), spoutC, Vector3.zero, 0.01f, true);
             }
             else if (itemKey.StartsWith("seed_"))
             {
@@ -598,14 +648,18 @@ namespace CozyFarm
                 CreatePart("BadgeF", root.transform, PrimitiveType.Sphere, new Vector3(0f, -0.02f, 0.05f), new Vector3(0.20f, 0.20f, 0.05f), badgeCol, Vector3.zero, 0.008f);
                 CreatePart("BadgeB", root.transform, PrimitiveType.Sphere, new Vector3(0f, -0.02f, -0.05f), new Vector3(0.20f, 0.20f, 0.05f), badgeCol, Vector3.zero, 0.008f);
             }
-            else if (itemKey == CozyItemDB.Hoe)
+            else if (CozyItemDB.IsHoe(itemKey))
             {
+                Color bladeC = itemKey == CozyItemDB.HoeGold ? Hex("#FACC15") :
+                               itemKey == CozyItemDB.HoeSilver ? Hex("#E2E8F0") : Hex("#94A3B8");
                 CreatePart("HoeShaft", root.transform, PrimitiveType.Cylinder, Vector3.zero, new Vector3(0.06f, 0.28f, 0.06f), Hex("#B47B46"), new Vector3(0f, 0f, -25f), 0.01f);
-                CreatePart("HoeBlade", root.transform, PrimitiveType.Cube, new Vector3(0.14f, 0.22f, 0f), new Vector3(0.22f, 0.07f, 0.14f), Hex("#94A3B8"), new Vector3(0f, 0f, 15f), 0.01f, true);
+                CreatePart("HoeBlade", root.transform, PrimitiveType.Cube, new Vector3(0.14f, 0.22f, 0f), new Vector3(0.24f, 0.07f, 0.15f), bladeC, new Vector3(0f, 0f, 15f), 0.01f, true);
             }
-            else if (itemKey == CozyItemDB.FishingRod)
+            else if (CozyItemDB.IsFishingRod(itemKey))
             {
-                CreatePart("RodPole", root.transform, PrimitiveType.Cylinder, Vector3.zero, new Vector3(0.045f, 0.34f, 0.045f), Hex("#D97706"), new Vector3(0f, 0f, -28f), 0.01f);
+                Color poleC = itemKey == CozyItemDB.FishingRodGold ? Hex("#FACC15") :
+                              itemKey == CozyItemDB.FishingRodSilver ? Hex("#38BDF8") : Hex("#D97706");
+                CreatePart("RodPole", root.transform, PrimitiveType.Cylinder, Vector3.zero, new Vector3(0.045f, 0.34f, 0.045f), poleC, new Vector3(0f, 0f, -28f), 0.01f);
                 CreatePart("Bobber", root.transform, PrimitiveType.Sphere, new Vector3(0.20f, 0.10f, 0f), Vector3.one * 0.12f, Hex("#EF4444"), Vector3.zero, 0.01f);
             }
             else if (itemKey == CozyItemDB.DuckEgg || itemKey == CozyItemDB.ChickenEgg)
@@ -618,7 +672,34 @@ namespace CozyFarm
                 CreatePart("MilkBottle", root.transform, PrimitiveType.Cylinder, Vector3.zero, new Vector3(0.24f, 0.20f, 0.24f), Color.white, Vector3.zero, 0.012f);
                 CreatePart("MilkCap", root.transform, PrimitiveType.Cylinder, new Vector3(0f, 0.22f, 0f), new Vector3(0.14f, 0.05f, 0.14f), Hex("#60A5FA"), Vector3.zero, 0.01f);
             }
-            else if (CozyItemDB.FreshFishOrder.Contains(itemKey) || CozyItemDB.SeaFishOrder.Contains(itemKey))
+            else if (itemKey == CozyItemDB.MatWood)
+            {
+                CreatePart("Log1", root.transform, PrimitiveType.Cylinder, new Vector3(0f, -0.05f, 0f), new Vector3(0.18f, 0.22f, 0.18f), Hex("#A16207"), new Vector3(0f, 0f, 90f), 0.011f);
+                CreatePart("Log2", root.transform, PrimitiveType.Cylinder, new Vector3(0f, 0.09f, 0f), new Vector3(0.16f, 0.20f, 0.16f), Hex("#CA8A04"), new Vector3(0f, 0f, 90f), 0.011f);
+            }
+            else if (itemKey == CozyItemDB.MatStone || itemKey == CozyItemDB.MatIron)
+            {
+                CreatePart("Ore", root.transform, PrimitiveType.Sphere, Vector3.zero, new Vector3(0.34f, 0.28f, 0.30f), itemKey == CozyItemDB.MatIron ? Hex("#CBD5E1") : Hex("#78716C"), Vector3.zero, 0.012f);
+            }
+            else if (itemKey == CozyItemDB.MatCloth)
+            {
+                CreatePart("ClothRoll", root.transform, PrimitiveType.Cylinder, Vector3.zero, new Vector3(0.22f, 0.20f, 0.22f), Hex("#FBCFE8"), new Vector3(0f, 0f, 90f), 0.011f);
+            }
+            else if (itemKey == CozyItemDB.MatPearl)
+            {
+                CreatePart("Pearl", root.transform, PrimitiveType.Sphere, Vector3.zero, Vector3.one * 0.30f, Hex("#E0F2FE"), Vector3.zero, 0.011f);
+            }
+            else if (itemKey == CozyItemDB.AnimalFeed)
+            {
+                CreatePart("FeedBag", root.transform, PrimitiveType.Cube, Vector3.zero, new Vector3(0.32f, 0.38f, 0.18f), Hex("#F59E0B"), Vector3.zero, 0.012f, true);
+            }
+            else if (itemKey.StartsWith("dec_"))
+            {
+                GameObject mini = BuildPlacedDecor3D(root.transform, itemKey);
+                mini.transform.localPosition = new Vector3(0f, -0.22f, 0f);
+                mini.transform.localScale = Vector3.one * 0.36f;
+            }
+            else if (CozyItemDB.IsFish(itemKey))
             {
                 Color fCol = itemKey == "clownfish" ? Hex("#F97316") : (itemKey == "squid" ? Hex("#F472B6") : Hex("#38BDF8"));
                 CreatePart("FishBody", root.transform, PrimitiveType.Sphere, Vector3.zero, new Vector3(0.22f, 0.24f, 0.46f), fCol, Vector3.zero, 0.012f);
@@ -988,6 +1069,7 @@ namespace CozyFarm
             else if (role == "police") { app.gender = 0; app.top = 3; app.bottom = 4; app.hat = 9; app.hair = 1; app.face = 9; }
             else if (role == "shop") { app.gender = 1; app.top = 5; app.bottom = 2; app.hat = 4; app.hair = 6; app.face = 7; }
             else if (role == "agri") { app.gender = 0; app.top = 4; app.bottom = 1; app.hat = 2; app.hair = 3; app.face = 0; }
+            else if (role == "chef") { app.gender = 0; app.top = 7; app.bottom = 7; app.hat = 7; app.hair = 0; app.face = 0; }
             else { app.gender = 0; app.top = 6; app.bottom = 0; app.hat = 2; app.hair = 5; app.face = 0; } // fisherman
 
             GameObject npc = BuildTwigCharacter(parent, app, out _, out _, out _, out _, out _, out _);
@@ -995,6 +1077,221 @@ namespace CozyFarm
             npc.transform.localPosition = pos;
             npc.transform.localEulerAngles = new Vector3(0f, 180f, 0f);
             return npc;
+        }
+
+        // ====================================================================
+        // 8. บ้านของเราแบบเปิดมุมมองแต่งห้องข้างในได้ (Dollhouse Cozy Farmhouse) + โต๊ะคราฟของ
+        // ====================================================================
+        public static GameObject BuildPlayerHouse3D(Transform parent, Vector3 pos, int wallTheme, int roofTheme)
+        {
+            GameObject root = new GameObject("PlayerCozyHouse_3D");
+            root.transform.SetParent(parent, false);
+            root.transform.localPosition = pos;
+
+            Color wallCol = Hex(CozyAppearanceOptions.HouseWallHex[Mathf.Clamp(wallTheme, 0, CozyAppearanceOptions.HouseWallHex.Length - 1)]);
+            Color roofCol = Hex(CozyAppearanceOptions.HouseRoofHex[Mathf.Clamp(roofTheme, 0, CozyAppearanceOptions.HouseRoofHex.Length - 1)]);
+
+            // พื้นไม้ในบ้าน + ชานไม้หน้าบ้าน (เดินเข้าไปวางเฟอร์นิเจอร์ในห้องได้จริง!)
+            CreatePart("StoneStepBase", root.transform, PrimitiveType.Cube, new Vector3(0f, 0.04f, 0f), new Vector3(6.2f, 0.08f, 4.6f), Hex("#94A3B8"), Vector3.zero, 0f, true);
+            CreatePart("InteriorWoodFloor", root.transform, PrimitiveType.Cube, new Vector3(0f, 0.09f, 0.1f), new Vector3(5.8f, 0.06f, 4.0f), Hex("#D4A373"), Vector3.zero, 0f, true);
+            CreatePart("WelcomeRug", root.transform, PrimitiveType.Cylinder, new Vector3(0f, 0.13f, -1.3f), new Vector3(1.5f, 0.02f, 0.9f), Hex("#F472B6"), Vector3.zero, 0f);
+
+            // ผนังด้านหลัง + ผนังข้างแบบ Cutaway Dollhouse ให้มองเห็นเฟอร์นิเจอร์ในบ้านชัดๆ
+            CreatePart("BackWall", root.transform, PrimitiveType.Cube, new Vector3(0f, 1.18f, 2.02f), new Vector3(5.8f, 2.15f, 0.24f), wallCol, Vector3.zero, 0.016f, true);
+            CreatePart("LeftWall", root.transform, PrimitiveType.Cube, new Vector3(-2.82f, 1.02f, 0.35f), new Vector3(0.24f, 1.85f, 3.5f), wallCol, Vector3.zero, 0.015f, true);
+            CreatePart("RightWall", root.transform, PrimitiveType.Cube, new Vector3(2.82f, 1.02f, 0.35f), new Vector3(0.24f, 1.85f, 3.5f), wallCol, Vector3.zero, 0.015f, true);
+
+            // หน้าต่างบานคู่ส่องแสงอบอุ่น + หลังคาครึ่งหลัง + ปล่องไฟ
+            CreatePart("WinL", root.transform, PrimitiveType.Cube, new Vector3(-1.45f, 1.32f, 1.88f), new Vector3(1.05f, 0.78f, 0.08f), Hex("#FEF08A"), Vector3.zero, 0.011f, true);
+            CreatePart("WinR", root.transform, PrimitiveType.Cube, new Vector3(1.45f, 1.32f, 1.88f), new Vector3(1.05f, 0.78f, 0.08f), Hex("#FEF08A"), Vector3.zero, 0.011f, true);
+            CreatePart("RoofCanopy", root.transform, PrimitiveType.Cube, new Vector3(0f, 2.38f, 1.65f), new Vector3(6.3f, 0.28f, 1.55f), roofCol, new Vector3(16f, 0f, 0f), 0.017f, true);
+            CreatePart("Chimney", root.transform, PrimitiveType.Cube, new Vector3(2.05f, 2.85f, 1.95f), new Vector3(0.55f, 1.15f, 0.55f), Hex("#B45309"), Vector3.zero, 0.014f, true);
+
+            // โต๊ะคราฟของไม้ (Crafting Workbench) ข้างชานบ้านด้านขวา จิ้มเปิดเมนูคราฟได้!
+            CreatePart("CraftBench", root.transform, PrimitiveType.Cube, new Vector3(3.65f, 0.38f, -1.1f), new Vector3(1.05f, 0.72f, 0.76f), Hex("#9A653D"), Vector3.zero, 0.014f, true);
+            CreatePart("CraftAnvil", root.transform, PrimitiveType.Cube, new Vector3(3.65f, 0.82f, -1.1f), new Vector3(0.45f, 0.22f, 0.32f), Hex("#64748B"), Vector3.zero, 0.011f, true);
+
+            // ป้ายแต่งบ้านด้านหน้าซ้าย
+            CreatePart("HomeSignPost", root.transform, PrimitiveType.Cylinder, new Vector3(-3.35f, 0.42f, -1.6f), new Vector3(0.14f, 0.42f, 0.14f), Hex("#784B2A"), Vector3.zero, 0.01f);
+            CreatePart("HomeSignBoard", root.transform, PrimitiveType.Cube, new Vector3(-3.35f, 0.88f, -1.6f), new Vector3(0.85f, 0.48f, 0.14f), roofCol, Vector3.zero, 0.013f, true);
+
+            return root;
+        }
+
+        // ====================================================================
+        // 9. ฟาร์มปศุสัตว์เต็มรูปแบบ: เล้าไก่ 3D & โรงนาวัว 3D พร้อมรั้วและรางอาหาร
+        // ====================================================================
+        public static GameObject BuildChickenCoopCompound(Transform parent, Vector3 center)
+        {
+            GameObject root = new GameObject("ChickenCoopFarm_3D");
+            root.transform.SetParent(parent, false);
+            root.transform.localPosition = center;
+
+            // ลานดินปนหญ้าของเล้าไก่
+            CreatePart("CoopGround", root.transform, PrimitiveType.Cube, new Vector3(0f, 0.02f, 0f), new Vector3(6.6f, 0.05f, 3.2f), Hex("#DFC99B"), Vector3.zero, 0f, true);
+
+            // ตัวบ้านเล้าไก่ยกพื้นฝั่งซ้าย
+            CreatePart("CoopStilts", root.transform, PrimitiveType.Cube, new Vector3(-2.1f, 0.22f, 0.3f), new Vector3(2.0f, 0.44f, 1.8f), Hex("#784B2A"), Vector3.zero, 0.013f, true);
+            CreatePart("CoopWalls", root.transform, PrimitiveType.Cube, new Vector3(-2.1f, 0.96f, 0.3f), new Vector3(2.1f, 1.15f, 1.9f), Hex("#FEF3C7"), Vector3.zero, 0.015f, true);
+            CreatePart("CoopRoof", root.transform, PrimitiveType.Cube, new Vector3(-2.1f, 1.66f, 0.3f), new Vector3(2.45f, 0.26f, 2.2f), Hex("#EF4444"), Vector3.zero, 0.016f, true);
+            CreatePart("CoopRamp", root.transform, PrimitiveType.Cube, new Vector3(-0.85f, 0.30f, 0.1f), new Vector3(0.95f, 0.08f, 0.55f), Hex("#B47B46"), new Vector3(0f, 0f, -22f), 0.011f, true);
+
+            // รางเมล็ดข้าว & รังฟางไข่ไก่
+            CreatePart("FeedTrough", root.transform, PrimitiveType.Cube, new Vector3(1.4f, 0.18f, 0.85f), new Vector3(1.6f, 0.24f, 0.48f), Hex("#B47B46"), Vector3.zero, 0.012f, true);
+            CreatePart("GrainFill", root.transform, PrimitiveType.Cube, new Vector3(1.4f, 0.28f, 0.85f), new Vector3(1.42f, 0.08f, 0.34f), Hex("#FACC15"), Vector3.zero, 0f, true);
+
+            // รั้วไม้ล้อมรอบคอกไก่ (เว้นทางเข้าด้านขวา)
+            BuildPastureFenceRect(root.transform, 6.6f, 3.2f, Hex("#9B6A3D"));
+            return root;
+        }
+
+        public static GameObject BuildCowBarnCompound(Transform parent, Vector3 center)
+        {
+            GameObject root = new GameObject("CowBarnRanch_3D");
+            root.transform.SetParent(parent, false);
+            root.transform.localPosition = center;
+
+            CreatePart("BarnPasture", root.transform, PrimitiveType.Cube, new Vector3(0f, 0.02f, 0f), new Vector3(7.2f, 0.05f, 3.8f), Hex("#B5DA8B"), Vector3.zero, 0f, true);
+
+            // โรงนาสีแดงคลาสสิก + ไซโลเก็บหญ้า
+            CreatePart("BarnWalls", root.transform, PrimitiveType.Cube, new Vector3(-2.15f, 1.12f, 0.45f), new Vector3(2.5f, 2.05f, 2.3f), Hex("#DC2626"), Vector3.zero, 0.017f, true);
+            CreatePart("BarnRoof", root.transform, PrimitiveType.Cube, new Vector3(-2.15f, 2.28f, 0.45f), new Vector3(2.85f, 0.36f, 2.6f), Hex("#7F1D1D"), Vector3.zero, 0.016f, true);
+            CreatePart("BarnDoorWhite", root.transform, PrimitiveType.Cube, new Vector3(-0.88f, 0.78f, 0.45f), new Vector3(0.10f, 1.25f, 1.05f), Color.white, Vector3.zero, 0.011f, true);
+            CreatePart("BarnSilo", root.transform, PrimitiveType.Cylinder, new Vector3(-3.35f, 1.35f, 1.25f), new Vector3(0.95f, 1.35f, 0.95f), Hex("#E2E8F0"), Vector3.zero, 0.015f);
+            CreatePart("SiloDome", root.transform, PrimitiveType.Sphere, new Vector3(-3.35f, 2.70f, 1.25f), new Vector3(0.98f, 0.65f, 0.98f), Hex("#EF4444"), Vector3.zero, 0.014f);
+
+            // กองฟาง & รางน้ำวัว
+            CreatePart("Hay1", root.transform, PrimitiveType.Cylinder, new Vector3(1.85f, 0.32f, 1.15f), new Vector3(0.68f, 0.32f, 0.68f), Hex("#FACC15"), Vector3.zero, 0.012f);
+            CreatePart("WaterTrough", root.transform, PrimitiveType.Cube, new Vector3(0.65f, 0.22f, 1.22f), new Vector3(1.35f, 0.32f, 0.58f), Hex("#64748B"), Vector3.zero, 0.012f, true);
+            CreatePart("TroughWater", root.transform, PrimitiveType.Cube, new Vector3(0.65f, 0.36f, 1.22f), new Vector3(1.18f, 0.08f, 0.44f), Hex("#38BDF8"), Vector3.zero, 0f, true);
+
+            BuildPastureFenceRect(root.transform, 7.2f, 3.8f, Hex("#8C5D38"));
+            return root;
+        }
+
+        private static void BuildPastureFenceRect(Transform parent, float w, float d, Color col)
+        {
+            float hx = w * 0.5f, hz = d * 0.5f;
+            CreatePart("FenceBack", parent, PrimitiveType.Cube, new Vector3(0f, 0.32f, hz), new Vector3(w, 0.14f, 0.12f), col, Vector3.zero, 0.01f, true);
+            CreatePart("FenceFront", parent, PrimitiveType.Cube, new Vector3(-0.9f, 0.32f, -hz), new Vector3(w - 1.8f, 0.14f, 0.12f), col, Vector3.zero, 0.01f, true);
+            CreatePart("FenceLeft", parent, PrimitiveType.Cube, new Vector3(-hx, 0.32f, 0f), new Vector3(0.12f, 0.14f, d), col, Vector3.zero, 0.01f, true);
+            CreatePart("FenceRight", parent, PrimitiveType.Cube, new Vector3(hx, 0.32f, 0.65f), new Vector3(0.12f, 0.14f, d - 1.3f), col, Vector3.zero, 0.01f, true);
+
+            Vector3[] posts =
+            {
+                new Vector3(-hx, 0.28f, -hz), new Vector3(0f, 0.28f, -hz), new Vector3(hx - 1.8f, 0.28f, -hz),
+                new Vector3(-hx, 0.28f, hz), new Vector3(0f, 0.28f, hz), new Vector3(hx, 0.28f, hz),
+                new Vector3(hx, 0.28f, 0f)
+            };
+            foreach (Vector3 p in posts)
+                CreatePart("Post", parent, PrimitiveType.Cube, p, new Vector3(0.18f, 0.56f, 0.18f), col, Vector3.zero, 0.011f, true);
+        }
+
+        // ====================================================================
+        // 10. เฟอร์นิเจอร์แต่งบ้าน & สิ่งปลูกสร้าง 3D ทั้ง 10 ชนิด + กองไม้/โขดแร่เก็บวัสดุคราฟ
+        // ====================================================================
+        public static GameObject BuildPlacedDecor3D(Transform parent, string itemKey)
+        {
+            GameObject root = new GameObject("PlacedDecor_" + itemKey);
+            root.transform.SetParent(parent, false);
+
+            if (itemKey == "dec_lamp")
+            {
+                CreatePart("Base", root.transform, PrimitiveType.Cylinder, new Vector3(0f, 0.08f, 0f), new Vector3(0.38f, 0.08f, 0.38f), Hex("#334155"), Vector3.zero, 0.011f);
+                CreatePart("Pole", root.transform, PrimitiveType.Cylinder, new Vector3(0f, 0.68f, 0f), new Vector3(0.11f, 0.62f, 0.11f), Hex("#475569"), Vector3.zero, 0.011f);
+                CreatePart("Bulb", root.transform, PrimitiveType.Sphere, new Vector3(0f, 1.35f, 0f), Vector3.one * 0.38f, Hex("#FEF08A"), Vector3.zero, 0.012f);
+                CreatePart("Cap", root.transform, PrimitiveType.Cylinder, new Vector3(0f, 1.56f, 0f), new Vector3(0.46f, 0.06f, 0.46f), Hex("#334155"), Vector3.zero, 0.011f);
+            }
+            else if (itemKey == "dec_flowerpot")
+            {
+                CreatePart("Pot", root.transform, PrimitiveType.Cylinder, new Vector3(0f, 0.22f, 0f), new Vector3(0.46f, 0.22f, 0.46f), Hex("#C2410C"), Vector3.zero, 0.012f);
+                CreatePart("Bush", root.transform, PrimitiveType.Sphere, new Vector3(0f, 0.58f, 0f), new Vector3(0.62f, 0.48f, 0.62f), Hex("#4ADE80"), Vector3.zero, 0.013f);
+                CreatePart("Flw1", root.transform, PrimitiveType.Sphere, new Vector3(-0.14f, 0.78f, 0.12f), Vector3.one * 0.20f, Hex("#F472B6"), Vector3.zero, 0.009f);
+                CreatePart("Flw2", root.transform, PrimitiveType.Sphere, new Vector3(0.16f, 0.75f, -0.08f), Vector3.one * 0.20f, Hex("#FACC15"), Vector3.zero, 0.009f);
+            }
+            else if (itemKey == "dec_bench")
+            {
+                CreatePart("Seat", root.transform, PrimitiveType.Cube, new Vector3(0f, 0.36f, 0f), new Vector3(1.25f, 0.12f, 0.52f), Hex("#B47B46"), Vector3.zero, 0.013f, true);
+                CreatePart("Back", root.transform, PrimitiveType.Cube, new Vector3(0f, 0.68f, 0.20f), new Vector3(1.25f, 0.36f, 0.10f), Hex("#9A653D"), Vector3.zero, 0.013f, true);
+                CreatePart("LegL", root.transform, PrimitiveType.Cube, new Vector3(-0.48f, 0.18f, 0f), new Vector3(0.14f, 0.36f, 0.48f), Hex("#5C3A20"), Vector3.zero, 0.011f, true);
+                CreatePart("LegR", root.transform, PrimitiveType.Cube, new Vector3(0.48f, 0.18f, 0f), new Vector3(0.14f, 0.36f, 0.48f), Hex("#5C3A20"), Vector3.zero, 0.011f, true);
+            }
+            else if (itemKey == "dec_table")
+            {
+                CreatePart("Pedestal", root.transform, PrimitiveType.Cylinder, new Vector3(0f, 0.32f, 0f), new Vector3(0.24f, 0.32f, 0.24f), Hex("#D4A373"), Vector3.zero, 0.011f);
+                CreatePart("Top", root.transform, PrimitiveType.Cylinder, new Vector3(0f, 0.66f, 0f), new Vector3(1.05f, 0.06f, 1.05f), Hex("#FFF3DC"), Vector3.zero, 0.013f);
+                CreatePart("Teapot", root.transform, PrimitiveType.Sphere, new Vector3(0f, 0.80f, 0f), Vector3.one * 0.24f, Hex("#F472B6"), Vector3.zero, 0.01f);
+            }
+            else if (itemKey == "dec_bed")
+            {
+                CreatePart("Frame", root.transform, PrimitiveType.Cube, new Vector3(0f, 0.22f, 0f), new Vector3(1.25f, 0.32f, 1.65f), Hex("#B47B46"), Vector3.zero, 0.014f, true);
+                CreatePart("Headboard", root.transform, PrimitiveType.Cube, new Vector3(0f, 0.58f, 0.76f), new Vector3(1.25f, 0.55f, 0.14f), Hex("#8C5D38"), Vector3.zero, 0.013f, true);
+                CreatePart("Blanket", root.transform, PrimitiveType.Cube, new Vector3(0f, 0.40f, -0.12f), new Vector3(1.16f, 0.16f, 1.18f), Hex("#F9A8D4"), Vector3.zero, 0.012f, true);
+                CreatePart("Pillow", root.transform, PrimitiveType.Cube, new Vector3(0f, 0.45f, 0.52f), new Vector3(0.86f, 0.14f, 0.36f), Color.white, Vector3.zero, 0.01f, true);
+            }
+            else if (itemKey == "dec_bookshelf")
+            {
+                CreatePart("Cabinet", root.transform, PrimitiveType.Cube, new Vector3(0f, 0.78f, 0f), new Vector3(1.15f, 1.52f, 0.44f), Hex("#9A653D"), Vector3.zero, 0.014f, true);
+                CreatePart("Books1", root.transform, PrimitiveType.Cube, new Vector3(-0.12f, 1.12f, -0.06f), new Vector3(0.75f, 0.28f, 0.36f), Hex("#60A5FA"), Vector3.zero, 0.009f, true);
+                CreatePart("Books2", root.transform, PrimitiveType.Cube, new Vector3(0.10f, 0.65f, -0.06f), new Vector3(0.78f, 0.28f, 0.36f), Hex("#F87171"), Vector3.zero, 0.009f, true);
+            }
+            else if (itemKey == "dec_arch")
+            {
+                CreatePart("PillarL", root.transform, PrimitiveType.Cylinder, new Vector3(-0.68f, 0.85f, 0f), new Vector3(0.16f, 0.85f, 0.16f), Hex("#FFF3DC"), Vector3.zero, 0.012f);
+                CreatePart("PillarR", root.transform, PrimitiveType.Cylinder, new Vector3(0.68f, 0.85f, 0f), new Vector3(0.16f, 0.85f, 0.16f), Hex("#FFF3DC"), Vector3.zero, 0.012f);
+                CreatePart("VineTop", root.transform, PrimitiveType.Cube, new Vector3(0f, 1.78f, 0f), new Vector3(1.65f, 0.36f, 0.42f), Hex("#4ADE80"), Vector3.zero, 0.014f, true);
+                CreatePart("Rose1", root.transform, PrimitiveType.Sphere, new Vector3(-0.45f, 1.85f, 0.18f), Vector3.one * 0.24f, Hex("#F43F5E"), Vector3.zero, 0.01f);
+                CreatePart("Rose2", root.transform, PrimitiveType.Sphere, new Vector3(0f, 1.92f, 0.18f), Vector3.one * 0.26f, Hex("#FB7185"), Vector3.zero, 0.01f);
+                CreatePart("Rose3", root.transform, PrimitiveType.Sphere, new Vector3(0.45f, 1.85f, 0.18f), Vector3.one * 0.24f, Hex("#F43F5E"), Vector3.zero, 0.01f);
+            }
+            else if (itemKey == "dec_fountain")
+            {
+                CreatePart("PoolRim", root.transform, PrimitiveType.Cylinder, new Vector3(0f, 0.18f, 0f), new Vector3(1.75f, 0.18f, 1.75f), Hex("#E2E8F0"), Vector3.zero, 0.014f);
+                CreatePart("PoolWater", root.transform, PrimitiveType.Cylinder, new Vector3(0f, 0.34f, 0f), new Vector3(1.48f, 0.04f, 1.48f), Hex("#38BDF8"), Vector3.zero, 0f);
+                CreatePart("CenterCol", root.transform, PrimitiveType.Cylinder, new Vector3(0f, 0.68f, 0f), new Vector3(0.32f, 0.52f, 0.32f), Hex("#F8FAFC"), Vector3.zero, 0.012f);
+                CreatePart("TopBowl", root.transform, PrimitiveType.Cylinder, new Vector3(0f, 1.05f, 0f), new Vector3(0.88f, 0.10f, 0.88f), Hex("#E2E8F0"), Vector3.zero, 0.012f);
+                CreatePart("WaterSpout", root.transform, PrimitiveType.Sphere, new Vector3(0f, 1.28f, 0f), new Vector3(0.28f, 0.36f, 0.28f), Hex("#7DD3FC"), Vector3.zero, 0.008f);
+            }
+            else if (itemKey == "dec_windmill")
+            {
+                CreatePart("TowerBase", root.transform, PrimitiveType.Cylinder, new Vector3(0f, 0.95f, 0f), new Vector3(1.25f, 0.95f, 1.25f), Hex("#E6C497"), Vector3.zero, 0.015f);
+                CreatePart("TowerRoof", root.transform, PrimitiveType.Sphere, new Vector3(0f, 2.02f, 0f), new Vector3(1.35f, 0.78f, 1.35f), Hex("#C2410C"), Vector3.zero, 0.015f);
+                GameObject blades = new GameObject("WindmillBlades");
+                blades.transform.SetParent(root.transform, false);
+                blades.transform.localPosition = new Vector3(0f, 1.75f, -0.68f);
+                CreatePart("Hub", blades.transform, PrimitiveType.Sphere, Vector3.zero, Vector3.one * 0.24f, Hex("#78350F"), Vector3.zero, 0.01f);
+                CreatePart("BladeV", blades.transform, PrimitiveType.Cube, Vector3.zero, new Vector3(0.22f, 2.15f, 0.06f), Hex("#FFFBEB"), Vector3.zero, 0.011f, true);
+                CreatePart("BladeH", blades.transform, PrimitiveType.Cube, Vector3.zero, new Vector3(2.15f, 0.22f, 0.06f), Hex("#FFFBEB"), Vector3.zero, 0.011f, true);
+            }
+            else // dec_duckstatue
+            {
+                CreatePart("Pedestal", root.transform, PrimitiveType.Cube, new Vector3(0f, 0.28f, 0f), new Vector3(0.95f, 0.56f, 0.95f), Hex("#F8FAFC"), Vector3.zero, 0.014f, true);
+                CreatePart("GoldBody", root.transform, PrimitiveType.Sphere, new Vector3(0f, 0.78f, 0f), new Vector3(0.66f, 0.52f, 0.76f), Hex("#FACC15"), Vector3.zero, 0.014f);
+                CreatePart("GoldHead", root.transform, PrimitiveType.Sphere, new Vector3(0f, 1.16f, 0.20f), Vector3.one * 0.46f, Hex("#FDE047"), Vector3.zero, 0.014f);
+                CreatePart("GoldBill", root.transform, PrimitiveType.Sphere, new Vector3(0f, 1.12f, 0.46f), new Vector3(0.24f, 0.12f, 0.24f), Hex("#F59E0B"), Vector3.zero, 0.011f);
+            }
+
+            return root;
+        }
+
+        public static GameObject BuildResourceNode3D(Transform parent, Vector3 pos, bool isOre)
+        {
+            GameObject root = new GameObject(isOre ? "OreRockNode" : "TimberWoodNode");
+            root.transform.SetParent(parent, false);
+            root.transform.localPosition = pos;
+
+            if (isOre)
+            {
+                CreatePart("RockMain", root.transform, PrimitiveType.Sphere, new Vector3(0f, 0.26f, 0f), new Vector3(0.95f, 0.65f, 0.85f), Hex("#64748B"), Vector3.zero, 0.015f);
+                CreatePart("IronVein1", root.transform, PrimitiveType.Cube, new Vector3(-0.18f, 0.42f, 0.24f), new Vector3(0.22f, 0.22f, 0.18f), Hex("#E2E8F0"), new Vector3(20f, 15f, 0f), 0.01f, true);
+                CreatePart("IronVein2", root.transform, PrimitiveType.Cube, new Vector3(0.22f, 0.36f, -0.18f), new Vector3(0.20f, 0.24f, 0.18f), Hex("#FEF08A"), new Vector3(-15f, 30f, 0f), 0.01f, true);
+            }
+            else
+            {
+                CreatePart("Stump", root.transform, PrimitiveType.Cylinder, new Vector3(-0.22f, 0.22f, 0f), new Vector3(0.56f, 0.22f, 0.56f), Hex("#854D0E"), Vector3.zero, 0.014f);
+                CreatePart("LogRoll", root.transform, PrimitiveType.Cylinder, new Vector3(0.25f, 0.16f, 0.08f), new Vector3(0.30f, 0.42f, 0.30f), Hex("#A16207"), new Vector3(0f, 25f, 90f), 0.013f);
+            }
+            return root;
         }
     }
 }

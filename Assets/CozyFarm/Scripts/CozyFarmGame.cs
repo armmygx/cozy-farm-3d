@@ -13,6 +13,7 @@ namespace CozyFarm
     {
         public int id;
         public Vector3 worldPos;
+        public bool isCustomDug;
         public MeshRenderer soilRenderer;
         public Transform cropSocket;
         public GameObject activeVisual;
@@ -52,11 +53,13 @@ namespace CozyFarm
     }
 
     /// <summary>
-    /// ระบบหลักของเกม 3D Cozy Farm สำหรับ Web (WebGL), Android และ iOS (Landscape)
-    /// - ผัก 6 ชนิด เวลาโตเริ่มตั้งแต่ 2 นาที ถึง 10 นาที + เป็ดออกไข่ทุก 2 นาทีครึ่ง
-    /// - จอยสติ๊กลอยตัวสีจางขนาดเล็กขยับตามนิ้ว + คีย์บอร์ด WASD (New Input System & Legacy)
-    /// - ช่อง Hotbar 5 ช่องสไตล์ Minecraft พร้อมท่าชูไอเท็มไว้เหนือหัวน่ารักๆ
-    /// - ระบบกระเป๋ามุมขวา ลากของลงช่องได้ + แต่งตัวละคร 10 แบบต่อหมวด + ตั้งค่าเสียง/การบังคับ
+    /// ระบบหลักของเกม 3D Cozy Farm & Village สำหรับ Web (WebGL), Android และ iOS
+    /// - แก้สะพานข้ามแม่น้ำเดินลื่น 100% พร้อมระบบนำทางข้ามสะพานอัตโนมัติ (Auto-Bridge Waypoint Routing)
+    /// - ฟาร์มเล้าไก่ 3D & โรงนาวัว 3D ซื้อสัตว์เพิ่มตามเลเวลสกิลสัตวบาล
+    /// - บ้านของเราสไตล์ Dollhouse เปลี่ยนสีหลังคา/ผนัง และวางเฟอร์นิเจอร์/สิ่งปลูกสร้าง 3D ได้อิสระ
+    /// - Minimap สดเห็นทั้งหมู่บ้าน NPC บ้าน และตัวเรา + จิ้มบนแผนที่เพื่อเดินไปได้ทันที
+    /// - ระบบเลเวล & สกิล 4 สาย (โค้ง XP เล่นได้ยาวๆ) + คราฟอุปกรณ์เงิน/ทอง เฟอร์นิเจอร์ และชุดแฟชั่น
+    /// - หมู่บ้านใช้งานได้ทุกอาคาร NPC ครบทั้ง 7 บทบาทประจำตัว
     /// </summary>
     public class CozyFarmGame : MonoBehaviour
     {
@@ -65,24 +68,65 @@ namespace CozyFarm
         public Transform worldContainer;
         public Canvas hudCanvas;
 
-        // คงตัวแปรเดิมไว้เผื่อ Scene เก่าอ้างอิงโดยไม่เกิด Error
+        // คงตัวแปรเดิมไว้เผื่อ Scene เก่าอ้างอิง
         [HideInInspector] public Text coinText, basketText, toastText, actionBtnText, quickSellText, soundToggleText;
         [HideInInspector] public Button actionButton, quickSellButton, seedHerbBtn, seedCarrotBtn, seedTomatoBtn;
         [HideInInspector] public Button camLeftBtn, camResetBtn, camRightBtn, soundToggleBtn;
         [HideInInspector] public CozyVirtualJoystick joystick;
         [HideInInspector] public CozyViewportTouchCatcher touchCatcher;
 
-        // สถานะผู้เล่น กระเป๋า และการแต่งตัว
-        private int _coins = 60;
-        private int _selectedHotbarSlot = 1;
+        // สถานะผู้เล่น สกิล บ้าน และกระเป๋า
+        private int _coins = 80;
+        private int _selectedHotbarSlot = 3;
         private readonly CozyInventory _inventory = new CozyInventory();
         private CozyAppearance _appearance = new CozyAppearance();
+        private CozySkillProgression _skills = new CozySkillProgression();
+        private readonly HashSet<string> _unlockedFashions = new HashSet<string>();
         private CozyUISystem _ui;
 
+        public int Coins => _coins;
         public int SelectedHotbarSlot => _selectedHotbarSlot;
         public CozyAppearance CurrentAppearance => _appearance;
+        public CozySkillProgression Skills => _skills;
+        public Vector3 PlayerPosition => _twigRoot != null ? _twigRoot.position : Vector3.zero;
+        public Vector3 HomePosition => _playerHousePos;
 
-        // ตัวละคร Twig + ระบบถือไอเท็มโชว์เหนือหัวดุ๊กดิ๊ก
+        // บ้านของเรา & ของตกแต่งสิ่งปลูกสร้าง 3D
+        private readonly Vector3 _playerHousePos = new Vector3(-12.8f, 0f, 3.6f);
+        private GameObject _playerHouseObj;
+        private int _houseWallTheme;
+        private int _houseRoofTheme;
+        private bool _removeDecorMode;
+        private float _nextDecorRotY;
+
+        private class RuntimePlacedDecor
+        {
+            public string itemKey;
+            public Vector3 pos;
+            public float rotY;
+            public GameObject visual;
+            public Transform windmillBlades;
+        }
+        private readonly List<RuntimePlacedDecor> _placedDecors = new List<RuntimePlacedDecor>();
+
+        public int HouseWallTheme => _houseWallTheme;
+        public int HouseRoofTheme => _houseRoofTheme;
+        public int PlacedDecorCount => _placedDecors.Count;
+        public int HomeBeautyScore
+        {
+            get
+            {
+                int sum = 10; // คะแนนพื้นฐานของบ้าน
+                foreach (RuntimePlacedDecor d in _placedDecors)
+                {
+                    CozyItemDef def = CozyItemDB.Get(d.itemKey);
+                    if (def != null) sum += def.beautyScore;
+                }
+                return sum;
+            }
+        }
+
+        // ตัวละคร Twig + ระบบเดินข้ามสะพานอัตโนมัติ
         private Transform _twigRoot;
         private Transform _twigVisual;
         private Transform _twigArmL, _twigArmR, _twigFootL, _twigFootR;
@@ -96,11 +140,12 @@ namespace CozyFarm
         private float _walkPhase;
         private float _twigSpring;
         private float _twigSpringVel;
+        private readonly Queue<Vector3> _moveWaypoints = new Queue<Vector3>();
         private Vector3? _moveTarget;
         private Action _pendingArrivalAction;
         private int _lastSwipedPlotId = -1;
 
-        // ฉากและออบเจกต์ 3D
+        // สัตว์เลี้ยงในเล้าไก่ & โรงนาวัว
         private class RuntimeAnimal
         {
             public Transform root;
@@ -112,6 +157,7 @@ namespace CozyFarm
             public float angle;
         }
 
+        // NPC ประจำอาคารหมู่บ้าน
         private class RuntimeNPC
         {
             public Transform root;
@@ -119,6 +165,17 @@ namespace CozyFarm
             public string title;
             public string greeting;
             public Vector3 pos;
+            public Vector3 buildingPos;
+        }
+
+        // จุดเก็บไม้ & ขุดแร่สำหรับคราฟของ
+        private class RuntimeResourceNode
+        {
+            public Transform root;
+            public Vector3 pos;
+            public bool isOre;
+            public bool ready = true;
+            public float respawnTimer;
         }
 
         private readonly List<RuntimePlot> _plots = new List<RuntimePlot>();
@@ -126,8 +183,12 @@ namespace CozyFarm
         private readonly List<RuntimeFish> _fishes = new List<RuntimeFish>();
         private readonly List<RuntimeAnimal> _animals = new List<RuntimeAnimal>();
         private readonly List<RuntimeNPC> _npcs = new List<RuntimeNPC>();
+        private readonly List<RuntimeResourceNode> _resourceNodes = new List<RuntimeResourceNode>();
         private readonly List<Transform> _swayingTrees = new List<Transform>();
         private readonly List<FloatingParticle3D> _particles = new List<FloatingParticle3D>();
+
+        private readonly Vector3 _chickenCoopCenter = new Vector3(-14.6f, 0f, -1.5f);
+        private readonly Vector3 _cowBarnCenter = new Vector3(-14.6f, 0f, -5.4f);
 
         private Transform _restaurantRoot;
         private float _restaurantBounce = 1f;
@@ -145,11 +206,30 @@ namespace CozyFarm
         private float _eggRespawnTimer;
         private float _feedCooldown;
 
-        // ระบบตกปลาน้ำจืด & ปลาทะเล
+        // ระบบตกปลา
         private bool _isFishing;
         private bool _fishingSea;
+        private int _fishingRodTier;
         private float _fishingTimer;
         private GameObject _fishingBobber;
+
+        // เควสต์หมู่บ้าน & บัฟคุณหมอ
+        private int _schoolQuestStep;
+        private int _policeBountyStep;
+        private string _chefSpecialKey = "carrot";
+        private float _speedBuffTimer;
+        private float _civicRewardCooldown;
+
+        public float SpeedBuffRemaining => _speedBuffTimer;
+        public string ChefSpecialItemKey => _chefSpecialKey;
+        public int ChickenCount
+        {
+            get { int c = 0; foreach (var a in _animals) if (!a.isCow) c++; return c; }
+        }
+        public int CowCount
+        {
+            get { int c = 0; foreach (var a in _animals) if (a.isCow) c++; return c; }
+        }
 
         private float _camYaw;
         private float _targetCamYaw;
@@ -191,13 +271,15 @@ namespace CozyFarm
 
             SetupStarterInventory();
             BuildRuntime3DWorld();
+            SetupStarterHomeFurniture();
             SetupCozyUI();
             LoadOfflineProgress();
 
+            RebuildPlayerHouseVisual();
             RebuildTwigModel();
             RefreshHeldItemVisual(false);
             RefreshHUD();
-            ShowToast("ยินดีต้อนรับ! เลือกของในช่อง 1-5 ด้านล่าง เปิดกระเป๋ามุมขวา หรือแต่งตัวละครด้านบนได้เลย");
+            ShowToast("ยินดีต้อนรับ! ข้ามสะพานไปเที่ยวหมู่บ้าน ตกแต่งบ้าน เลี้ยงไก่/วัว และคราฟของได้เลย!");
         }
 
         private static void EnsureEventSystem()
@@ -213,26 +295,25 @@ namespace CozyFarm
         private void SetupStarterInventory()
         {
             _inventory.ClearAll();
-            // ช่อง 1-5 บน Hotbar เริ่มต้น: บัวรดน้ำ, จอบขุดดิน, เบ็ดตกปลา, เมล็ดผักกาด, เมล็ดแครอท
-            _inventory.slots[0].key = CozyItemDB.WateringCan;
-            _inventory.slots[0].count = 1;
-            _inventory.slots[1].key = CozyItemDB.Hoe;
-            _inventory.slots[1].count = 1;
-            _inventory.slots[2].key = CozyItemDB.FishingRod;
-            _inventory.slots[2].count = 1;
-            _inventory.slots[3].key = "seed_herb";
-            _inventory.slots[3].count = 8;
-            _inventory.slots[4].key = "seed_carrot";
-            _inventory.slots[4].count = 4;
+            _inventory.slots[0].key = CozyItemDB.WateringCan; _inventory.slots[0].count = 1;
+            _inventory.slots[1].key = CozyItemDB.Hoe;         _inventory.slots[1].count = 1;
+            _inventory.slots[2].key = CozyItemDB.FishingRod;  _inventory.slots[2].count = 1;
+            _inventory.slots[3].key = "seed_herb";            _inventory.slots[3].count = 8;
+            _inventory.slots[4].key = "seed_carrot";          _inventory.slots[4].count = 4;
 
-            // เมล็ดพันธุ์เพิ่มเติมในกระเป๋า
-            _inventory.slots[5].key = "seed_corn";
-            _inventory.slots[5].count = 3;
-            _inventory.slots[6].key = "seed_tomato";
-            _inventory.slots[6].count = 2;
-            _inventory.slots[7].key = "seed_pumpkin";
-            _inventory.slots[7].count = 1;
+            _inventory.slots[5].key = "seed_corn";            _inventory.slots[5].count = 3;
+            _inventory.slots[6].key = "seed_tomato";          _inventory.slots[6].count = 2;
+            _inventory.slots[7].key = CozyItemDB.MatWood;     _inventory.slots[7].count = 4;
+            _inventory.slots[8].key = CozyItemDB.MatStone;    _inventory.slots[8].count = 2;
+            _inventory.slots[9].key = "dec_lamp";             _inventory.slots[9].count = 1;
             _selectedHotbarSlot = 3;
+        }
+
+        private void SetupStarterHomeFurniture()
+        {
+            // เฟอร์นิเจอร์เริ่มต้นในบ้าน Dollhouse ของเรา (ย้ายหรือเก็บเข้ากระเป๋าได้ตลอดเวลา)
+            PlaceDecorObject("dec_bed", _playerHousePos + new Vector3(-1.65f, 0.12f, 0.75f), 0f);
+            PlaceDecorObject("dec_table", _playerHousePos + new Vector3(1.25f, 0.12f, 0.55f), 0f);
         }
 
         private void SetupCozyUI()
@@ -280,28 +361,42 @@ namespace CozyFarm
             RefreshHUD();
         }
 
+        public List<Vector3> GetNpcPositions()
+        {
+            List<Vector3> pts = new List<Vector3>(_npcs.Count);
+            foreach (RuntimeNPC n in _npcs) pts.Add(n.pos);
+            return pts;
+        }
+
         // ====================================================================
-        // สร้างฉาก 3D (แก้แผ่นดินแบนให้ไร้เส้นขอบดำ 100%)
+        // สร้างฉากโลกกว้าง 3D: บ้านของเรา, เล้าไก่, โรงนาวัว, ฟาร์มผัก, สะพานไม้กว้าง 2 แห่ง, ทะเล และหมู่บ้าน 5 อาคาร
         // ====================================================================
         private void BuildRuntime3DWorld()
         {
             _drySoilMat = CozyModelFactory.GetToonMaterial(CozyModelFactory.Hex("#C4A374"), 0f);
             _wetSoilMat = CozyModelFactory.GetToonMaterial(CozyModelFactory.Hex("#785032"), 0f);
 
-            CozyModelFactory.CreatePart("MeadowGround", worldContainer, PrimitiveType.Cube, new Vector3(10f, -0.35f, 0f), new Vector3(44f, 0.7f, 20f), CozyModelFactory.Hex("#A4D892"), Vector3.zero, 0f);
+            // พื้นหญ้ากว้างครอบคลุมทั้งฟาร์มปศุสัตว์ฝั่งซ้าย (x=-20) ถึงหมู่บ้านฝั่งขวา (x=31)
+            CozyModelFactory.CreatePart("MeadowGround", worldContainer, PrimitiveType.Cube, new Vector3(5.5f, -0.35f, 0f), new Vector3(54f, 0.7f, 21f), CozyModelFactory.Hex("#A4D892"), Vector3.zero, 0f);
 
-            // ทางเดินทรายสีครีม (outline = 0f ไม่ให้เกิดเส้นกากบาทดำบนแผ่นบาง)
-            CozyModelFactory.CreatePart("TopPath", worldContainer, PrimitiveType.Cube, new Vector3(0f, 0.02f, 1.85f), new Vector3(20f, 0.06f, 1.35f), CozyModelFactory.Hex("#F6E99C"), Vector3.zero, 0f, true);
-            CozyModelFactory.CreatePart("LeftPath", worldContainer, PrimitiveType.Cube, new Vector3(-5.45f, 0.02f, -1.2f), new Vector3(1.35f, 0.06f, 10.5f), CozyModelFactory.Hex("#F6E99C"), Vector3.zero, 0f, true);
-            CozyModelFactory.CreatePart("RightPath", worldContainer, PrimitiveType.Cube, new Vector3(6.25f, 0.02f, -1.8f), new Vector3(1.35f, 0.06f, 8.2f), CozyModelFactory.Hex("#F6E99C"), new Vector3(0f, 6f, 0f), 0f, true);
+            // ถนนทรายสีครีมเชื่อม บ้าน -> เล้าไก่/โรงนา -> ฟาร์ม -> สะพานข้ามแม่น้ำ -> หมู่บ้าน!
+            CozyModelFactory.CreatePart("MainBridgeRoad", worldContainer, PrimitiveType.Cube, new Vector3(9.0f, 0.02f, 0f), new Vector3(40f, 0.05f, 1.85f), CozyModelFactory.Hex("#F6E99C"), Vector3.zero, 0f, true);
+            CozyModelFactory.CreatePart("FarmUpperPath", worldContainer, PrimitiveType.Cube, new Vector3(-3.0f, 0.02f, 1.85f), new Vector3(18f, 0.05f, 1.25f), CozyModelFactory.Hex("#F6E99C"), Vector3.zero, 0f, true);
+            CozyModelFactory.CreatePart("RanchSidePath", worldContainer, PrimitiveType.Cube, new Vector3(-9.6f, 0.02f, -2.5f), new Vector3(1.45f, 0.05f, 9.5f), CozyModelFactory.Hex("#F6E99C"), Vector3.zero, 0f, true);
 
-            // กำแพงหินยกพื้นด้านหลัง + บันไดไม้ 4 ขั้น
-            CozyModelFactory.CreatePart("UpperTerraceWall", worldContainer, PrimitiveType.Cube, new Vector3(0f, 0.55f, 4.9f), new Vector3(24f, 1.15f, 2.2f), CozyModelFactory.Hex("#6C7A7E"), Vector3.zero, 0.015f, true);
-            CozyModelFactory.CreatePart("UpperTerraceGrass", worldContainer, PrimitiveType.Cube, new Vector3(0f, 1.14f, 5.05f), new Vector3(24f, 0.12f, 2.1f), CozyModelFactory.Hex("#88C478"), Vector3.zero, 0f, true);
-            for (int st = 0; st < 4; st++)
-                CozyModelFactory.CreatePart($"WoodStair_{st}", worldContainer, PrimitiveType.Cube, new Vector3(-5.35f, 0.16f + st * 0.24f, 3.65f + st * 0.34f), new Vector3(1.45f, 0.22f, 0.42f), CozyModelFactory.Hex("#C8B094"), Vector3.zero, 0.013f, true);
+            // เนินหินด้านหลัง
+            CozyModelFactory.CreatePart("UpperTerraceWall", worldContainer, PrimitiveType.Cube, new Vector3(5.5f, 0.55f, 6.9f), new Vector3(52f, 1.15f, 2.2f), CozyModelFactory.Hex("#6C7A7E"), Vector3.zero, 0.015f, true);
+            CozyModelFactory.CreatePart("UpperTerraceGrass", worldContainer, PrimitiveType.Cube, new Vector3(5.5f, 1.14f, 7.05f), new Vector3(52f, 0.12f, 2.1f), CozyModelFactory.Hex("#88C478"), Vector3.zero, 0f, true);
 
-            // บ่อน้ำกลางฟาร์ม + สะพานไม้
+            // 1. บ้านแสนสุขของเรา (Dollhouse Cozy Farmhouse) + โต๊ะคราฟของ
+            RebuildPlayerHouseVisual();
+
+            // 2. โซนฟาร์มปศุสัตว์เต็มรูปแบบ: เล้าไก่ 3D & โรงนาวัว 3D
+            CozyModelFactory.BuildChickenCoopCompound(worldContainer, _chickenCoopCenter);
+            CozyModelFactory.BuildCowBarnCompound(worldContainer, _cowBarnCenter);
+            SyncAnimalPopulation(2, 1);
+
+            // 3. บ่อน้ำเป็ดน้อยกลางฟาร์ม
             CozyModelFactory.CreatePart("PondBankRim", worldContainer, PrimitiveType.Cylinder, new Vector3(_pondCenter.x, 0.03f, _pondCenter.z), new Vector3(PondRx * 2.18f, 0.08f, PondRz * 2.22f), CozyModelFactory.Hex("#735135"), Vector3.zero, 0.014f);
             CozyModelFactory.CreatePart("PondDeepBed", worldContainer, PrimitiveType.Cylinder, new Vector3(_pondCenter.x, 0.05f, _pondCenter.z), new Vector3(PondRx * 1.98f, 0.08f, PondRz * 1.98f), CozyModelFactory.Hex("#4B8AC4"), Vector3.zero, 0f);
 
@@ -314,9 +409,6 @@ namespace CozyFarm
             waterSurf.GetComponent<MeshRenderer>().sharedMaterial = CozyModelFactory.GetToonMaterial(CozyModelFactory.Hex("#8AC7FA", 0.72f), 0f, true);
 
             CozyModelFactory.CreatePart("WoodenPier", worldContainer, PrimitiveType.Cube, _pierPos + new Vector3(0f, 0.14f, 0f), new Vector3(0.85f, 0.22f, 1.25f), CozyModelFactory.Hex("#BA8C57"), Vector3.zero, 0.014f, true);
-            CozyModelFactory.CreatePart("WaterPipe", worldContainer, PrimitiveType.Cylinder, new Vector3(0.45f, 0.35f, 1.45f), new Vector3(0.24f, 0.35f, 0.24f), CozyModelFactory.Hex("#7D868D"), Vector3.zero, 0.014f);
-            CozyModelFactory.CreatePart("StorageChest", worldContainer, PrimitiveType.Cube, new Vector3(1.68f, 0.34f, 0.05f), new Vector3(0.95f, 0.68f, 0.72f), CozyModelFactory.Hex("#C88B50"), Vector3.zero, 0.016f, true);
-
             _goldenEggObj = CozyModelFactory.CreatePart("GoldenDuckEgg", worldContainer, PrimitiveType.Sphere, _pierPos + new Vector3(0f, 0.42f, 0f), new Vector3(0.30f, 0.38f, 0.30f), CozyModelFactory.Hex("#FFF2A6"), Vector3.zero, 0.014f).transform;
 
             Vector3[] duckOffsets = { new Vector3(-0.35f, 0.12f, 0.1f), new Vector3(0.7f, 0.12f, -0.1f), new Vector3(-0.9f, 0.12f, -0.2f) };
@@ -333,7 +425,7 @@ namespace CozyFarm
                 _fishes.Add(new RuntimeFish { root = fObj.transform, angle = i * 1.3f, speed = 0.95f + (i % 3) * 0.12f });
             }
 
-            // แปลงเกษตร 8x3 = 24 ช่อง (ไร้เส้นดำกวนใจ)
+            // 4. แปลงเกษตรเริ่มต้น 8x3 = 24 ช่อง
             CozyModelFactory.CreatePart("GardenBorderFrame", worldContainer, PrimitiveType.Cube, new Vector3(0.38f, 0.05f, -3.75f), new Vector3(10.1f, 0.14f, 4.15f), CozyModelFactory.Hex("#DFC99B"), Vector3.zero, 0f, true);
             CozyModelFactory.CreatePart("GardenInnerBed", worldContainer, PrimitiveType.Cube, new Vector3(0.38f, 0.09f, -3.75f), new Vector3(9.65f, 0.10f, 3.75f), CozyModelFactory.Hex("#CBB082"), Vector3.zero, 0f, true);
 
@@ -343,29 +435,7 @@ namespace CozyFarm
                 {
                     int id = r * 8 + c;
                     Vector3 pPos = new Vector3(-3.75f + c * 1.18f, 0.16f, -2.55f - r * 1.18f);
-                    GameObject mound = CozyModelFactory.CreatePart($"SoilPlot_{id}", worldContainer, PrimitiveType.Cube, pPos, new Vector3(0.96f, 0.14f, 0.96f), CozyModelFactory.Hex("#C4A374"), Vector3.zero, 0f, true);
-                    BoxCollider plotCol = mound.AddComponent<BoxCollider>();
-                    plotCol.size = new Vector3(1.1f, 0.5f, 1.1f);
-
-                    GameObject socket = new GameObject("CropSocket");
-                    socket.transform.SetParent(mound.transform, false);
-                    socket.transform.localPosition = new Vector3(0f, 0.35f, 0f);
-
-                    GameObject waterDrop = CozyModelFactory.CreatePart("WaterIndicator", mound.transform, PrimitiveType.Sphere, new Vector3(0.34f, 0.85f, -0.25f), new Vector3(0.16f, 0.22f, 0.16f), CozyModelFactory.Hex("#60A5FA"), Vector3.zero, 0.008f);
-                    waterDrop.SetActive(false);
-
-                    GameObject sparkle = CozyModelFactory.CreatePart("ReadyIndicator", mound.transform, PrimitiveType.Sphere, new Vector3(0f, 1.25f, 0f), new Vector3(0.20f, 0.20f, 0.20f), CozyModelFactory.Hex("#FDE047"), Vector3.zero, 0.010f);
-                    sparkle.SetActive(false);
-
-                    RuntimePlot rp = new RuntimePlot
-                    {
-                        id = id,
-                        worldPos = pPos,
-                        soilRenderer = mound.GetComponent<MeshRenderer>(),
-                        cropSocket = socket.transform,
-                        waterBadge = waterDrop,
-                        readySparkle = sparkle
-                    };
+                    RuntimePlot rp = CreateSoilPlotObject(id, pPos, false);
 
                     if ((r == 0 && (c == 0 || c == 2)) || (r == 2 && c == 7))
                         SetPlotCrop(rp, "herb", 1f, true);
@@ -376,68 +446,109 @@ namespace CozyFarm
                 }
             }
 
+            // 5. ร้านอาหาร Text Restaurant + เชฟมาร์ค
             _restaurantRoot = CozyModelFactory.BuildRestaurant(worldContainer, _restaurantPos).transform;
 
-            _swayingTrees.Add(CozyModelFactory.BuildCozyTree(worldContainer, new Vector3(-5.4f, 0f, -1.1f), "pear", 1.05f).transform);
-            _swayingTrees.Add(CozyModelFactory.BuildCozyTree(worldContainer, new Vector3(-2.7f, 1.15f, 4.6f), "pear", 1.05f).transform);
-            _swayingTrees.Add(CozyModelFactory.BuildCozyTree(worldContainer, new Vector3(-0.3f, 1.15f, 4.7f), "apple", 1.08f).transform);
-            _swayingTrees.Add(CozyModelFactory.BuildCozyTree(worldContainer, new Vector3(-7.6f, 0f, 0.9f), "pine", 1.15f).transform);
-            _swayingTrees.Add(CozyModelFactory.BuildCozyTree(worldContainer, new Vector3(7.5f, 0f, 3.6f), "round", 1.05f).transform);
-            _swayingTrees.Add(CozyModelFactory.BuildCozyTree(worldContainer, new Vector3(8.4f, 0f, 2.2f), "pine", 1.0f).transform);
+            // 6. จุดเก็บไม้และขุดแร่ธรรมชาติสำหรับระบบคราฟ (เกิดใหม่ทุก 2 นาที)
+            SpawnResourceNode(new Vector3(-7.6f, 0f, 2.4f), false);
+            SpawnResourceNode(new Vector3(-18.2f, 0f, 2.2f), false);
+            SpawnResourceNode(new Vector3(1.2f, 0f, 4.6f), true);
+            SpawnResourceNode(new Vector3(8.2f, 0f, 4.5f), true);
 
-            Vector3[] rockCoords = { new Vector3(-5.1f, 0.18f, 2.7f), new Vector3(0.95f, 0.18f, -1.05f), new Vector3(7.2f, 0.2f, 1.0f), new Vector3(-7.1f, 0.2f, -2.3f), new Vector3(-7.3f, 0.22f, -5.0f) };
-            foreach (Vector3 rc in rockCoords)
-                CozyModelFactory.CreatePart("CozyRock", worldContainer, PrimitiveType.Sphere, rc, new Vector3(0.95f, 0.62f, 0.82f), CozyModelFactory.Hex("#9AA4AC"), new Vector3(0f, rc.x * 25f, 0f), 0.015f);
+            // ต้นไม้ประดับ (ไม่ขวางทางขึ้นสะพาน!)
+            _swayingTrees.Add(CozyModelFactory.BuildCozyTree(worldContainer, new Vector3(-6.8f, 0f, 4.8f), "pear", 1.05f).transform);
+            _swayingTrees.Add(CozyModelFactory.BuildCozyTree(worldContainer, new Vector3(-18.0f, 0f, 4.8f), "apple", 1.08f).transform);
+            _swayingTrees.Add(CozyModelFactory.BuildCozyTree(worldContainer, new Vector3(7.6f, 0f, 5.2f), "pine", 1.05f).transform);
+            _swayingTrees.Add(CozyModelFactory.BuildCozyTree(worldContainer, new Vector3(29.2f, 0f, 4.6f), "pear", 1.05f).transform);
+            _swayingTrees.Add(CozyModelFactory.BuildCozyTree(worldContainer, new Vector3(28.5f, 0f, -3.8f), "apple", 1.05f).transform);
 
-            float[] fenceXs = { -4.0f, -3.62f, -3.24f, -2.35f, -1.97f };
-            foreach (float fx in fenceXs)
-                CozyModelFactory.CreatePart("FencePost", worldContainer, PrimitiveType.Cube, new Vector3(fx, 0.32f, -0.95f), new Vector3(0.16f, 0.64f, 0.14f), CozyModelFactory.Hex("#9B6A3D"), Vector3.zero, 0.013f, true);
+            // 7. แม่น้ำน้ำจืด + สะพานไม้กว้างพิเศษ 2 จุด (เดินข้ามลื่น 100% ทั้งถนนหลักและชายหาด!)
+            CozyModelFactory.CreatePart("FreshwaterRiver", worldContainer, PrimitiveType.Cube, new Vector3(11.0f, 0.02f, -1.2f), new Vector3(2.4f, 0.07f, 17.5f), CozyModelFactory.Hex("#38BDF8"), Vector3.zero, 0f);
 
+            // สะพานหลักเชื่อมฟาร์มกับถนนหมู่บ้าน (กว้าง 3.5 เมตร: z = -1.75 ถึง +1.75)
+            CozyModelFactory.CreatePart("MainRiverBridge", worldContainer, PrimitiveType.Cube, new Vector3(11.0f, 0.14f, 0f), new Vector3(3.8f, 0.14f, 3.5f), CozyModelFactory.Hex("#BA8C57"), Vector3.zero, 0.013f, true);
+            CozyModelFactory.CreatePart("BridgeRailN", worldContainer, PrimitiveType.Cube, new Vector3(11.0f, 0.42f, 1.68f), new Vector3(3.7f, 0.16f, 0.14f), CozyModelFactory.Hex("#8C5D38"), Vector3.zero, 0.01f, true);
+            CozyModelFactory.CreatePart("BridgeRailS", worldContainer, PrimitiveType.Cube, new Vector3(11.0f, 0.42f, -1.68f), new Vector3(3.7f, 0.16f, 0.14f), CozyModelFactory.Hex("#8C5D38"), Vector3.zero, 0.01f, true);
+
+            // สะพานไม้ริมหาดทราย (z = -8.15 กว้าง 2.1 เมตร)
+            CozyModelFactory.CreatePart("BeachFootBridge", worldContainer, PrimitiveType.Cube, new Vector3(11.0f, 0.12f, -8.15f), new Vector3(3.6f, 0.12f, 2.1f), CozyModelFactory.Hex("#C89B67"), Vector3.zero, 0.012f, true);
+
+            // 8. ชายหาดทรายทอง & ทะเล + ท่าเรือตกปลาทะเล
+            CozyModelFactory.CreatePart("BeachSand", worldContainer, PrimitiveType.Cube, new Vector3(5.5f, -0.05f, -8.4f), new Vector3(54f, 0.25f, 3.4f), CozyModelFactory.Hex("#FDE68A"), Vector3.zero, 0f);
+            CozyModelFactory.CreatePart("OceanSea", worldContainer, PrimitiveType.Cube, new Vector3(5.5f, -0.15f, -14.5f), new Vector3(56f, 0.20f, 9.0f), CozyModelFactory.Hex("#0284C7"), Vector3.zero, 0f);
+            CozyModelFactory.CreatePart("SeaPier", worldContainer, PrimitiveType.Cube, new Vector3(11.0f, 0.14f, -10.5f), new Vector3(2.1f, 0.18f, 3.4f), CozyModelFactory.Hex("#BA8C57"), Vector3.zero, 0.014f, true);
+
+            // 9. หมู่บ้านฝั่งขวาครบทั้ง 5 อาคาร + NPC ทุกตัวมีบทบาทใช้งานได้จริง!
+            CozyModelFactory.BuildVillageBuilding(worldContainer, new Vector3(16.5f, 0f, 4.3f), "school");
+            CozyModelFactory.BuildVillageBuilding(worldContainer, new Vector3(21.5f, 0f, 4.3f), "hospital");
+            CozyModelFactory.BuildVillageBuilding(worldContainer, new Vector3(26.5f, 0f, 4.3f), "police");
+            CozyModelFactory.BuildVillageBuilding(worldContainer, new Vector3(16.5f, 0f, -4.3f), "shop");
+            CozyModelFactory.BuildVillageBuilding(worldContainer, new Vector3(22.5f, 0f, -4.3f), "agri");
+
+            SpawnNPC("chef",      "เชฟมาร์ค (ร้านอาหาร Text Restaurant)", "วันนี้เชฟมีเมนูพิเศษรับซื้อวัตถุดิบในราคา 2 เท่าและให้ XP สองเท่าด้วยนะ!", new Vector3(3.45f, 0f, 1.45f), _restaurantPos);
+            SpawnNPC("teacher",   "คุณครูแอนนา (โรงเรียนหมู่บ้าน)",      "สวัสดีจ้า! นำผลผลิตธรรมชาติมาเป็นสื่อการสอนให้เด็กๆ เพื่อรับ XP สกิลก้อนโตได้เลยนะ", new Vector3(16.5f, 0f, 2.2f), new Vector3(16.5f, 0f, 4.3f));
+            SpawnNPC("doctor",    "คุณหมอมีนา (โรงพยาบาลหมู่บ้าน)",      "ดูแลสุขภาพด้วยนะจ๊ะ! รับวิตามินวิ่งไว หรือบริจาคนมวัวช่วยผู้ป่วยเพื่อรับ XP ได้เลย", new Vector3(21.5f, 0f, 2.2f), new Vector3(21.5f, 0f, 4.3f));
+            SpawnNPC("police",    "สารวัตรป้อม (สถานีตำรวจหมู่บ้าน)",    "หมู่บ้านปลอดภัย 100%! มาช่วยส่งเสบียงคำร้องชาวบ้าน หรือรับเบี้ยรางวัลบ้านน่าอยู่ได้ครับ", new Vector3(26.5f, 0f, 2.2f), new Vector3(26.5f, 0f, 4.3f));
+            SpawnNPC("shop",      "แม่ค้าพลอย (ร้านค้าทั่วไปหมู่บ้าน)",   "ยินดีต้อนรับจ้า! ร้านเรามีไม้ หิน แร่เหล็ก ผ้าฝ้าย และของแต่งบ้านสำหรับเอาไปคราฟครบเลย!", new Vector3(16.5f, 0f, -2.2f), new Vector3(16.5f, 0f, -4.3f));
+            SpawnNPC("agri",      "ลุงสมชาย (ร้านเกษตร & ปศุสัตว์)",      "อยากซื้อเมล็ดพันธุ์ ซื้อลูกไก่-ลูกวัวเข้าฟาร์ม หรือซื้อหัวอาหารสัตว์ บอกลุงได้เลย!", new Vector3(22.5f, 0f, -2.2f), new Vector3(22.5f, 0f, -4.3f));
+            SpawnNPC("fisherman", "ลุงชาวประมง (ท่าเรือชายหาด)",          "ตกปลาน้ำจืดหรือปลาทะเลมาขายลุงได้ราคาโบนัส +15% หรือแลกไข่มุกทะเลไปคราฟของทองได้เลย!", new Vector3(8.9f, 0f, -8.3f), new Vector3(8.9f, 0f, -8.3f));
+
+            // ตัวละครผู้เล่น Twig
             GameObject holder = new GameObject("Twig_CharacterAnchor");
             holder.transform.SetParent(worldContainer, false);
             _twigRoot = holder.transform;
             _twigRoot.position = new Vector3(2.5f, 0f, -0.2f);
             _twigRoot.eulerAngles = new Vector3(0f, 180f, 0f);
+        }
 
-            // ====================================================================
-            // 7. คอกสัตว์เลี้ยงในฟาร์ม: แม่ไก่ 2 ตัว & แม่วัว 2 ตัว
-            // ====================================================================
-            CozyModelFactory.CreatePart("PastureFence", worldContainer, PrimitiveType.Cube, new Vector3(-6.4f, 0.16f, -4.4f), new Vector3(3.4f, 0.25f, 0.14f), CozyModelFactory.Hex("#9B6A3D"), Vector3.zero, 0.012f, true);
-            SpawnFarmAnimal(false, new Vector3(-6.8f, 0f, -3.5f));
-            SpawnFarmAnimal(false, new Vector3(-5.6f, 0f, -3.8f));
-            SpawnFarmAnimal(true, new Vector3(-6.8f, 0f, -5.4f));
-            SpawnFarmAnimal(true, new Vector3(-5.3f, 0f, -5.6f));
+        private RuntimePlot CreateSoilPlotObject(int id, Vector3 pPos, bool customDug)
+        {
+            GameObject mound = CozyModelFactory.CreatePart($"SoilPlot_{id}", worldContainer, PrimitiveType.Cube, pPos, new Vector3(0.96f, 0.14f, 0.96f), CozyModelFactory.Hex("#C4A374"), Vector3.zero, 0f, true);
+            BoxCollider plotCol = mound.AddComponent<BoxCollider>();
+            plotCol.size = new Vector3(1.1f, 0.5f, 1.1f);
 
-            // ====================================================================
-            // 8. แม่น้ำ (น้ำจืด) + สะพานไม้ข้ามแม่น้ำ + ชายหาด & ทะเล + ท่าเรือ
-            // ====================================================================
-            CozyModelFactory.CreatePart("FreshwaterRiver", worldContainer, PrimitiveType.Cube, new Vector3(11.0f, 0.03f, 1.0f), new Vector3(2.4f, 0.08f, 18f), CozyModelFactory.Hex("#4B9CD3"), Vector3.zero, 0f);
-            CozyModelFactory.CreatePart("RiverBridge", worldContainer, PrimitiveType.Cube, new Vector3(11.0f, 0.18f, 0f), new Vector3(3.6f, 0.16f, 2.2f), CozyModelFactory.Hex("#BA8C57"), Vector3.zero, 0.014f, true);
-            CozyModelFactory.CreatePart("BridgeRailN", worldContainer, PrimitiveType.Cube, new Vector3(11.0f, 0.45f, 1.02f), new Vector3(3.6f, 0.14f, 0.12f), CozyModelFactory.Hex("#8C5D38"), Vector3.zero, 0.01f, true);
-            CozyModelFactory.CreatePart("BridgeRailS", worldContainer, PrimitiveType.Cube, new Vector3(11.0f, 0.45f, -1.02f), new Vector3(3.6f, 0.14f, 0.12f), CozyModelFactory.Hex("#8C5D38"), Vector3.zero, 0.01f, true);
+            GameObject socket = new GameObject("CropSocket");
+            socket.transform.SetParent(mound.transform, false);
+            socket.transform.localPosition = new Vector3(0f, 0.35f, 0f);
 
-            // ชายหาดทรายทอง & ทะเลสีฟ้าใส (ด้านล่างของแผนที่ z < -7.2)
-            CozyModelFactory.CreatePart("BeachSand", worldContainer, PrimitiveType.Cube, new Vector3(10f, -0.05f, -8.5f), new Vector3(44f, 0.25f, 3.4f), CozyModelFactory.Hex("#FDE68A"), Vector3.zero, 0f);
-            CozyModelFactory.CreatePart("OceanSea", worldContainer, PrimitiveType.Cube, new Vector3(10f, -0.15f, -14.5f), new Vector3(46f, 0.20f, 9.0f), CozyModelFactory.Hex("#0284C7"), Vector3.zero, 0f);
-            CozyModelFactory.CreatePart("SeaPier", worldContainer, PrimitiveType.Cube, new Vector3(11.0f, 0.15f, -10.2f), new Vector3(1.8f, 0.18f, 3.2f), CozyModelFactory.Hex("#BA8C57"), Vector3.zero, 0.014f, true);
+            GameObject waterDrop = CozyModelFactory.CreatePart("WaterIndicator", mound.transform, PrimitiveType.Sphere, new Vector3(0.34f, 0.85f, -0.25f), new Vector3(0.16f, 0.22f, 0.16f), CozyModelFactory.Hex("#60A5FA"), Vector3.zero, 0.008f);
+            waterDrop.SetActive(false);
 
-            // ====================================================================
-            // 9. หมู่บ้านฝั่งขวาของสะพาน (โรงเรียน / โรงพยาบาล / สถานีตำรวจ / ร้านค้า / ร้านเกษตร) + NPC
-            // ====================================================================
-            CozyModelFactory.CreatePart("VillageRoadH", worldContainer, PrimitiveType.Cube, new Vector3(21.0f, 0.02f, 0f), new Vector3(16.0f, 0.06f, 1.8f), CozyModelFactory.Hex("#F6E99C"), Vector3.zero, 0f, true);
+            GameObject sparkle = CozyModelFactory.CreatePart("ReadyIndicator", mound.transform, PrimitiveType.Sphere, new Vector3(0f, 1.25f, 0f), new Vector3(0.20f, 0.20f, 0.20f), CozyModelFactory.Hex("#FDE047"), Vector3.zero, 0.010f);
+            sparkle.SetActive(false);
 
-            CozyModelFactory.BuildVillageBuilding(worldContainer, new Vector3(16.5f, 0f, 4.2f), "school");
-            CozyModelFactory.BuildVillageBuilding(worldContainer, new Vector3(21.5f, 0f, 4.2f), "hospital");
-            CozyModelFactory.BuildVillageBuilding(worldContainer, new Vector3(26.5f, 0f, 4.2f), "police");
-            CozyModelFactory.BuildVillageBuilding(worldContainer, new Vector3(16.5f, 0f, -4.2f), "shop");
-            CozyModelFactory.BuildVillageBuilding(worldContainer, new Vector3(22.5f, 0f, -4.2f), "agri");
+            return new RuntimePlot
+            {
+                id = id,
+                worldPos = pPos,
+                isCustomDug = customDug,
+                soilRenderer = mound.GetComponent<MeshRenderer>(),
+                cropSocket = socket.transform,
+                waterBadge = waterDrop,
+                readySparkle = sparkle
+            };
+        }
 
-            SpawnNPC("teacher", "คุณครูแอนนา", "สวัสดีจ้า! เด็กๆ ในหมู่บ้านชอบกินผักสดๆ จากฟาร์มเธอมากเลย", new Vector3(16.5f, 0f, 2.2f));
-            SpawnNPC("doctor", "คุณหมอมีนา", "สุขภาพแข็งแรงดีนะ! ดื่มนมวัวอุ่นๆ ทุกวันช่วยให้สดชื่นจ้า", new Vector3(21.5f, 0f, 2.2f));
-            SpawnNPC("police", "สารวัตรป้อม", "หมู่บ้านสงบสุขดีครับ! ข้ามสะพานไปมาอย่างปลอดภัยได้เลย", new Vector3(26.5f, 0f, 2.2f));
-            SpawnNPC("shop", "แม่ค้าพลอย", "ยินดีต้อนรับสู่ร้านค้าหมู่บ้าน! เอาผลผลิตมาขายได้นะ", new Vector3(16.5f, 0f, -2.2f));
-            SpawnNPC("agri", "ลุงสมชาย (ร้านเกษตร)", "อยากได้เมล็ดพันธุ์เพิ่มบอกลุงได้เลยนะ!", new Vector3(22.5f, 0f, -2.2f));
-            SpawnNPC("fisherman", "ลุงชาวประมง", "มาตกปลาทะเลหรือปลาน้ำจืดมาแลกของกับลุงได้เลย!", new Vector3(9.6f, 0f, -8.5f));
+        private void SpawnResourceNode(Vector3 pos, bool isOre)
+        {
+            GameObject go = CozyModelFactory.BuildResourceNode3D(worldContainer, pos, isOre);
+            _resourceNodes.Add(new RuntimeResourceNode { root = go.transform, pos = pos, isOre = isOre, ready = true });
+        }
+
+        private void SyncAnimalPopulation(int targetChickens, int targetCows)
+        {
+            while (ChickenCount < targetChickens)
+            {
+                int idx = ChickenCount;
+                Vector3 offset = new Vector3(-0.3f + (idx % 4) * 0.9f, 0f, -0.7f + (idx / 4) * 0.85f);
+                SpawnFarmAnimal(false, _chickenCoopCenter + offset);
+            }
+            while (CowCount < targetCows)
+            {
+                int idx = CowCount;
+                Vector3 offset = new Vector3(-0.2f + (idx % 3) * 1.3f, 0f, -0.7f + (idx / 3) * 1.0f);
+                SpawnFarmAnimal(true, _cowBarnCenter + offset);
+            }
         }
 
         private void SpawnFarmAnimal(bool isCow, Vector3 pos)
@@ -458,14 +569,473 @@ namespace CozyFarm
             });
         }
 
-        private void SpawnNPC(string role, string title, string greeting, Vector3 pos)
+        private void SpawnNPC(string role, string title, string greeting, Vector3 pos, Vector3 buildingPos)
         {
             GameObject go = CozyModelFactory.BuildNPCCharacter(worldContainer, pos, role);
-            _npcs.Add(new RuntimeNPC { root = go.transform, role = role, title = title, greeting = greeting, pos = pos });
+            _npcs.Add(new RuntimeNPC { root = go.transform, role = role, title = title, greeting = greeting, pos = pos, buildingPos = buildingPos });
         }
 
         // ====================================================================
-        // ระบบแต่งตัวละคร & ชูไอเท็มที่เลือกไว้เหนือหัวดุ๊กดิ๊ก
+        // ระบบบ้านของเรา & วาง/ย้ายเฟอร์นิเจอร์และสิ่งปลูกสร้าง 3D
+        // ====================================================================
+        public void SetHouseColors(int wallIdx, int roofIdx)
+        {
+            _houseWallTheme = Mathf.Clamp(wallIdx, 0, CozyAppearanceOptions.HouseWallHex.Length - 1);
+            _houseRoofTheme = Mathf.Clamp(roofIdx, 0, CozyAppearanceOptions.HouseRoofHex.Length - 1);
+            RebuildPlayerHouseVisual();
+            CozySoundSynth.Instance?.PlayHarvest();
+            ShowToast("ทาสีบ้านใหม่สวยงามสดใสแล้ว!");
+            SaveOfflineProgress();
+        }
+
+        private void RebuildPlayerHouseVisual()
+        {
+            if (worldContainer == null) return;
+            if (_playerHouseObj != null) Destroy(_playerHouseObj);
+            _playerHouseObj = CozyModelFactory.BuildPlayerHouse3D(worldContainer, _playerHousePos, _houseWallTheme, _houseRoofTheme);
+        }
+
+        public void ToggleRemoveDecorMode()
+        {
+            _removeDecorMode = !_removeDecorMode;
+            CozySoundSynth.Instance?.PlayPop();
+            if (_ui != null && _ui.removeDecorModeText != null)
+            {
+                _ui.removeDecorModeText.text = _removeDecorMode ? "เก็บเฟอร์ฯ: เปิด" : "ย้ายเฟอร์ฯ: ปิด";
+                _ui.removeDecorModeBtn.GetComponent<Image>().sprite = CozyIconFactory.GetCozyButtonSprite(
+                    _removeDecorMode ? CozyModelFactory.Hex("#EF4444") : CozyModelFactory.Hex("#FFF6E3"),
+                    _removeDecorMode ? CozyModelFactory.Hex("#7F1D1D") : CozyModelFactory.Hex("#7A5234"), 12);
+                _ui.removeDecorModeText.color = _removeDecorMode ? Color.white : CozyModelFactory.Hex("#4A2E19");
+            }
+            ShowToast(_removeDecorMode ? "โหมดเก็บเฟอร์นิเจอร์เปิดอยู่: จิ้มเฟอร์นิเจอร์ที่วางไว้เพื่อเก็บเข้ากระเป๋าได้เลย!" : "ปิดโหมดเก็บเฟอร์นิเจอร์แล้ว");
+        }
+
+        private void PlaceDecorObject(string itemKey, Vector3 pos, float rotY)
+        {
+            GameObject vis = CozyModelFactory.BuildPlacedDecor3D(worldContainer, itemKey);
+            vis.transform.localPosition = pos;
+            vis.transform.localEulerAngles = new Vector3(0f, rotY, 0f);
+            Transform blades = vis.transform.Find("WindmillBlades");
+            _placedDecors.Add(new RuntimePlacedDecor
+            {
+                itemKey = itemKey,
+                pos = pos,
+                rotY = rotY,
+                visual = vis,
+                windmillBlades = blades
+            });
+        }
+
+        private bool TryPlaceHeldDecorAt(Vector3 hitPoint)
+        {
+            CozyItemStack held = _inventory.Get(_selectedHotbarSlot);
+            if (held == null || held.IsEmpty) return false;
+            CozyItemDef def = CozyItemDB.Get(held.key);
+            if (def == null || def.kind != CozyItemKind.Decor) return false;
+
+            if (_placedDecors.Count >= _skills.MaxDecorStructures)
+            {
+                ShowToast($"วางสิ่งปลูกสร้างเต็มโควตา ({_skills.MaxDecorStructures} ชิ้น) แล้ว! อัป 'สกิลสถาปนิก' เพื่อวางเพิ่มนะ");
+                return true;
+            }
+
+            // เช็กว่าอยู่ในห้องบ้านของเราหรือไม่ เพื่อปรับระดับความสูงพื้นไม้ในบ้าน
+            bool insideHouseFloor = Mathf.Abs(hitPoint.x - _playerHousePos.x) < 2.55f &&
+                                    hitPoint.z > _playerHousePos.z - 1.75f &&
+                                    hitPoint.z < _playerHousePos.z + 1.75f;
+
+            if (!insideHouseFloor && IsPositionBlocked(hitPoint))
+            {
+                ShowToast("วางตรงน้ำหรือสิ่งกีดขวางไม่ได้ เลือกจุดบนพื้นหญ้าหรือในห้องบ้านนะ!");
+                return true;
+            }
+
+            Vector3 placePos = new Vector3(hitPoint.x, insideHouseFloor ? 0.12f : 0.02f, hitPoint.z);
+            _inventory.RemoveAt(_selectedHotbarSlot, 1);
+            PlaceDecorObject(def.key, placePos, _nextDecorRotY);
+            _nextDecorRotY = (_nextDecorRotY + 90f) % 360f;
+
+            CozySoundSynth.Instance?.PlayHarvest();
+            Spawn3DBurst(placePos + Vector3.up * 0.5f, CozyModelFactory.Hex("#F472B6"), 10);
+            ShowToast($"วาง \"{def.thaiName}\" เรียบร้อย! (ความสวยงามบ้านรวม +{HomeBeautyScore})");
+            RefreshHUD();
+            SaveOfflineProgress();
+            return true;
+        }
+
+        private bool TryPickupDecorNear(Vector3 hitPoint)
+        {
+            RuntimePlacedDecor best = null;
+            float bestD = 1.15f;
+            foreach (RuntimePlacedDecor d in _placedDecors)
+            {
+                float dist = Vector2.Distance(new Vector2(hitPoint.x, hitPoint.z), new Vector2(d.pos.x, d.pos.z));
+                if (dist < bestD) { bestD = dist; best = d; }
+            }
+            if (best == null) return false;
+
+            if (_inventory.Add(best.itemKey, 1) > 0)
+            {
+                ShowToast("กระเป๋าเต็ม! เคลียร์ช่องกระเป๋าก่อนเก็บเฟอร์นิเจอร์นะ");
+                return true;
+            }
+
+            if (best.visual != null) Destroy(best.visual);
+            _placedDecors.Remove(best);
+            CozySoundSynth.Instance?.PlayPop();
+            CozyItemDef def = CozyItemDB.Get(best.itemKey);
+            ShowToast($"เก็บ \"{def?.thaiName}\" กลับเข้ากระเป๋าแล้ว!");
+            RefreshHUD();
+            SaveOfflineProgress();
+            return true;
+        }
+
+        // ====================================================================
+        // ระบบสกิล เลเวล & การคราฟอุปกรณ์/แฟชั่น/เฟอร์นิเจอร์
+        // ====================================================================
+        private void GrantPlayerXp(int amount)
+        {
+            if (amount <= 0) return;
+            bool lvUp = _skills.AddXp(amount);
+            if (lvUp)
+            {
+                CozySoundSynth.Instance?.PlayCoin();
+                Spawn3DBurst(PlayerPosition + Vector3.up * 1.2f, CozyModelFactory.Hex("#FACC15"), 16);
+                ShowToast($"เลเวลอัปเป็น Lv.{_skills.level}! ได้รับ +1 แต้มสกิล กดปุ่ม 'สกิล' มุมขวาบนเพื่ออัปเกรดได้เลย!");
+            }
+            RefreshHUD();
+        }
+
+        public void UpgradeSkill(int skillIdx)
+        {
+            if (_skills.TryUpgradeSkill(skillIdx))
+            {
+                CozySoundSynth.Instance?.PlayHarvest();
+                ShowToast("อัปเกรดสกิลสำเร็จ! ความสามารถของฟาร์มเพิ่มขึ้นแล้ว");
+                RefreshHUD();
+                SaveOfflineProgress();
+            }
+        }
+
+        public bool IsFashionUnlocked(string unlockKey) => _unlockedFashions.Contains(unlockKey);
+
+        public void CraftRecipe(CozyCraftRecipe rec)
+        {
+            if (rec == null) return;
+
+            // หากเป็นแฟชั่นที่เคยคราฟปลดล็อกไปแล้ว ให้สวมใส่ให้ทันทีฟรี!
+            if (!string.IsNullOrEmpty(rec.fashionUnlockId) && _unlockedFashions.Contains(rec.fashionUnlockId))
+            {
+                CozyAppearance app = _appearance.Clone();
+                app.Set(rec.fashionCat, rec.fashionOptionIdx);
+                SetAppearance(app);
+                CozySoundSynth.Instance?.PlayEquip();
+                ShowToast($"สวมใส่ \"{rec.title}\" เรียบร้อย!");
+                return;
+            }
+
+            if (_coins < rec.coinCost)
+            {
+                CozySoundSynth.Instance?.PlayPop();
+                ShowToast($"เหรียญไม่พอคราฟ! ต้องใช้ {rec.coinCost} เหรียญ");
+                return;
+            }
+
+            foreach (CozyCraftIngredient ing in rec.ingredients)
+            {
+                if (_inventory.CountOf(ing.itemKey) < ing.count)
+                {
+                    CozySoundSynth.Instance?.PlayPop();
+                    CozyItemDef d = CozyItemDB.Get(ing.itemKey);
+                    ShowToast($"วัตถุดิบไม่พอ: ขาด \"{d?.thaiName}\" (หาได้จากกองไม้/โขดหิน ร้านค้าหมู่บ้าน หรือตกปลา)");
+                    return;
+                }
+            }
+
+            if (!string.IsNullOrEmpty(rec.resultItemKey))
+            {
+                // เช็กช่องกระเป๋าก่อนหักของ
+                bool hasSpace = false;
+                foreach (CozyItemStack s in _inventory.slots)
+                    if (s.IsEmpty || (s.key == rec.resultItemKey && s.count < (CozyItemDB.Get(rec.resultItemKey)?.maxStack ?? 99))) { hasSpace = true; break; }
+                if (!hasSpace)
+                {
+                    ShowToast("กระเป๋าเต็ม! เคลียร์ช่องว่างก่อนคราฟนะ");
+                    return;
+                }
+            }
+
+            _coins -= rec.coinCost;
+            foreach (CozyCraftIngredient ing in rec.ingredients)
+                _inventory.ConsumeKey(ing.itemKey, ing.count);
+
+            if (!string.IsNullOrEmpty(rec.fashionUnlockId))
+            {
+                _unlockedFashions.Add(rec.fashionUnlockId);
+                CozyAppearance app = _appearance.Clone();
+                app.Set(rec.fashionCat, rec.fashionOptionIdx);
+                SetAppearance(app);
+                ShowToast($"คราฟและสวมใส่แฟชั่นแรร์ \"{rec.title}\" สำเร็จ!");
+            }
+            else if (!string.IsNullOrEmpty(rec.resultItemKey))
+            {
+                _inventory.Add(rec.resultItemKey, rec.resultCount);
+                ShowToast($"คราฟ \"{rec.title}\" สำเร็จ! ไอเท็มอยู่ในกระเป๋าแล้ว");
+            }
+
+            GrantPlayerXp(35);
+            CozySoundSynth.Instance?.PlayHarvest();
+            Spawn3DBurst(PlayerPosition + Vector3.up * 0.9f, CozyModelFactory.Hex("#38BDF8"), 12);
+            RefreshHUD();
+            SaveOfflineProgress();
+        }
+
+        // ====================================================================
+        // ระบบบทบาทและบริการประจำอาคารหมู่บ้านทั้ง 7 แห่ง
+        // ====================================================================
+        public string GetSchoolQuestItemKey(out int count)
+        {
+            string[] items = { "herb", "carrot", "tilapia", CozyItemDB.ChickenEgg, "corn", "tomato", "carp", "strawberry" };
+            string key = items[_schoolQuestStep % items.Length];
+            count = (_schoolQuestStep % 2 == 0) ? 2 : 1;
+            return key;
+        }
+
+        public void CompleteSchoolQuest()
+        {
+            string reqKey = GetSchoolQuestItemKey(out int reqCount);
+            if (!_inventory.ConsumeKey(reqKey, reqCount))
+            {
+                CozySoundSynth.Instance?.PlayPop();
+                ShowToast($"คุณครูแอนนา: ยังขาด {CozyItemDB.Get(reqKey)?.thaiName} ให้ครบ {reqCount} ชิ้นจ้า");
+                return;
+            }
+            _schoolQuestStep++;
+            _coins += 75;
+            GrantPlayerXp(160);
+            CozySoundSynth.Instance?.PlayHarvest();
+            ShowToast("ส่งสื่อการสอนสำเร็จ! เด็กๆ ดีใจมาก ได้รับ +160 XP และ +75 เหรียญ!");
+            SaveOfflineProgress();
+        }
+
+        public void TakeSchoolCourse()
+        {
+            if (_coins < 120)
+            {
+                CozySoundSynth.Instance?.PlayPop();
+                ShowToast("เหรียญไม่พอค่าลงทะเบียนเรียน (120 เหรียญ)");
+                return;
+            }
+            _coins -= 120;
+            GrantPlayerXp(110);
+            CozySoundSynth.Instance?.PlayHarvest();
+            ShowToast("เข้าเรียนคอร์สเกษตรก้าวหน้าสำเร็จ! ได้รับความรู้ +110 XP");
+            SaveOfflineProgress();
+        }
+
+        public void BuyDoctorVitamin()
+        {
+            if (_coins < 45)
+            {
+                CozySoundSynth.Instance?.PlayPop();
+                ShowToast("เหรียญไม่พอค่ายาวิตามิน (45 เหรียญ)");
+                return;
+            }
+            _coins -= 45;
+            _speedBuffTimer = 300f; // 5 นาที
+            CozySoundSynth.Instance?.PlayHarvest();
+            Spawn3DBurst(PlayerPosition + Vector3.up * 0.8f, CozyModelFactory.Hex("#4ADE80"), 10);
+            ShowToast("ดื่มวิตามินคุณหมอมีนาสดชื่นสุดๆ! วิ่งเร็วขึ้น +35% นาน 5 นาที!");
+            RefreshHUD();
+        }
+
+        public void DonateMilkToHospital()
+        {
+            if (!_inventory.ConsumeKey(CozyItemDB.Milk, 1))
+            {
+                CozySoundSynth.Instance?.PlayPop();
+                ShowToast("คุณหมอมีนา: รีดนมวัวอุ่นๆ จากโรงนามาฝากผู้ป่วย 1 ขวดนะจ๊ะ");
+                return;
+            }
+            _coins += 70;
+            GrantPlayerXp(130);
+            CozySoundSynth.Instance?.PlayHarvest();
+            ShowToast("บริจาคนมวัวช่วยผู้ป่วยสำเร็จ! ได้รับ +130 XP และเงินสนับสนุน +70 เหรียญ");
+            SaveOfflineProgress();
+        }
+
+        public string GetPoliceBountyItemKey(out int count)
+        {
+            string[] pool = { "corn", "mackerel", "tomato", CozyItemDB.Milk, "pumpkin", "seabass", "strawberry" };
+            string key = pool[_policeBountyStep % pool.Length];
+            count = 2;
+            return key;
+        }
+
+        public void CompletePoliceBounty()
+        {
+            string reqKey = GetPoliceBountyItemKey(out int reqCount);
+            if (!_inventory.ConsumeKey(reqKey, reqCount))
+            {
+                CozySoundSynth.Instance?.PlayPop();
+                ShowToast($"สารวัตรป้อม: ใบคำร้องนี้ต้องใช้ {CozyItemDB.Get(reqKey)?.thaiName} x{reqCount} ครับ");
+                return;
+            }
+            _policeBountyStep++;
+            _coins += 130;
+            GrantPlayerXp(190);
+            CozySoundSynth.Instance?.PlayCoin();
+            ShowToast("ส่งเสบียงช่วยชาวบ้านสำเร็จ! สารวัตรป้อมมอบรางวัล +190 XP และ +130 เหรียญ!");
+            SaveOfflineProgress();
+        }
+
+        public void ClaimCivicBeautyReward()
+        {
+            if (_civicRewardCooldown > 0f)
+            {
+                CozySoundSynth.Instance?.PlayPop();
+                ShowToast($"รับเบี้ยรางวัลไปแล้ว รออีก {CozyItemDB.FormatTime(_civicRewardCooldown)} นาทีมารับใหม่ได้ครับ");
+                return;
+            }
+            int rewardCoins = Mathf.Max(20, HomeBeautyScore);
+            int rewardXp = Mathf.Max(25, HomeBeautyScore / 2);
+            _civicRewardCooldown = 180f;
+            _coins += rewardCoins;
+            GrantPlayerXp(rewardXp);
+            CozySoundSynth.Instance?.PlayCoin();
+            ShowToast($"สารวัตรป้อมมอบรางวัลบ้านน่าอยู่: รับ +{rewardCoins} เหรียญ และ +{rewardXp} XP!");
+        }
+
+        public void BuyGeneralStoreItem(string itemKey, int count)
+        {
+            CozyItemDef def = CozyItemDB.Get(itemKey);
+            if (def == null) return;
+            int cost = def.buyPrice * count;
+            if (_coins < cost)
+            {
+                CozySoundSynth.Instance?.PlayPop();
+                ShowToast($"เหรียญไม่พอซื้อ {def.thaiName} (ต้องใช้ {cost} เหรียญ)");
+                return;
+            }
+            if (_inventory.Add(itemKey, count) > 0)
+            {
+                ShowToast("กระเป๋าเต็มแล้วจ้า!");
+                return;
+            }
+            _coins -= cost;
+            CozySoundSynth.Instance?.PlayCoin();
+            ShowToast($"ซื้อ {def.thaiName} x{count} จากร้านแม่ค้าพลอยแล้ว!");
+            RefreshHUD();
+            SaveOfflineProgress();
+        }
+
+        public void BuyFarmAnimal(bool isCow)
+        {
+            int cur = isCow ? CowCount : ChickenCount;
+            int max = isCow ? _skills.MaxCows : _skills.MaxChickens;
+            if (cur >= max)
+            {
+                CozySoundSynth.Instance?.PlayPop();
+                ShowToast($"คอกเต็มแล้ว ({cur}/{max} ตัว)! อัป 'สกิลสัตวบาล' เพื่อขยายจำนวนสัตว์เลี้ยงในฟาร์มนะ");
+                return;
+            }
+            int price = isCow ? 220 : 90;
+            if (_coins < price)
+            {
+                CozySoundSynth.Instance?.PlayPop();
+                ShowToast($"เหรียญไม่พอซื้อ{(isCow ? "ลูกวัวนม" : "ลูกไก่")} (ราคา {price} เหรียญ)");
+                return;
+            }
+            _coins -= price;
+            SyncAnimalPopulation(isCow ? ChickenCount : ChickenCount + 1, isCow ? CowCount + 1 : CowCount);
+            GrantPlayerXp(isCow ? 45 : 25);
+            CozySoundSynth.Instance?.PlayHarvest();
+            ShowToast($"รับ{(isCow ? "แม่วัวนมตัวใหม่เข้าโรงนา" : "แม่ไก่ตัวใหม่เข้าเล้าไก่")}เรียบร้อยแล้ว!");
+            RefreshHUD();
+            SaveOfflineProgress();
+        }
+
+        public void BuyFarmAnimalOrFeed()
+        {
+            if (CowCount < _skills.MaxCows && _coins >= 220)
+            {
+                BuyFarmAnimal(true);
+            }
+            else
+            {
+                BuyGeneralStoreItem(CozyItemDB.AnimalFeed, 2);
+            }
+        }
+
+        public void DeliverChefSpecial()
+        {
+            CozyItemDef def = CozyItemDB.Get(_chefSpecialKey);
+            if (def == null) return;
+            if (!_inventory.ConsumeKey(_chefSpecialKey, 1))
+            {
+                CozySoundSynth.Instance?.PlayPop();
+                ShowToast($"เชฟมาร์คกำลังรอ \"{def.thaiName}\" มาทำเมนูพิเศษอยู่นะ!");
+                return;
+            }
+            int bonusCoins = Mathf.RoundToInt(def.sellPrice * 2f * _skills.GetSellPriceMultiplier(HomeBeautyScore));
+            _coins += bonusCoins;
+            GrantPlayerXp(Mathf.Max(30, def.sellPrice));
+
+            // สุ่มเมนูพิเศษจานถัดไป
+            string[] specials = { "herb", "carrot", "corn", "tomato", "pumpkin", "strawberry", CozyItemDB.ChickenEgg, CozyItemDB.Milk, "seabass" };
+            _chefSpecialKey = specials[UnityEngine.Random.Range(0, specials.Length)];
+
+            CozySoundSynth.Instance?.PlayCoin();
+            ShowToast($"ส่งเมนูพิเศษให้เชฟมาร์คสำเร็จ! ได้รับโบนัส +{bonusCoins} เหรียญ และ XP x2!");
+            RefreshHUD();
+            SaveOfflineProgress();
+        }
+
+        // ====================================================================
+        // ระบบนำทางข้ามสะพานอัตโนมัติ (แก้บั๊กสะพานข้ามไม่ได้ 100%)
+        // ====================================================================
+        public void WalkToWorldPointFromMinimap(float wx, float wz)
+        {
+            Vector3 clamped = new Vector3(Mathf.Clamp(wx, -18.5f, 29.0f), 0f, Mathf.Clamp(wz, -11.2f, 5.2f));
+            if (IsPositionBlocked(clamped))
+            {
+                // ถ้าจิ้มโดนน้ำบนแผนที่ ให้เดินไปที่สะพานแทน
+                clamped = new Vector3(11.0f, 0f, 0f);
+            }
+            SetDestinationWithBridgeRouting(clamped, null);
+            CozySoundSynth.Instance?.PlayPop();
+            ShowToast("กำลังเดินไปยังจุดที่เลือกบนแผนที่!");
+        }
+
+        private void SetDestinationWithBridgeRouting(Vector3 finalTarget, Action onArrive)
+        {
+            _moveWaypoints.Clear();
+            _pendingArrivalAction = onArrive;
+
+            Vector3 cur = _twigRoot != null ? _twigRoot.position : Vector3.zero;
+            bool startLeft = cur.x < 9.5f;
+            bool startRight = cur.x > 12.5f;
+            bool destLeft = finalTarget.x < 9.5f;
+            bool destRight = finalTarget.x > 12.5f;
+
+            // หากต้องเดินข้ามฝั่งแม่น้ำ (x ~ 11.0) ให้ปักหมุดผ่านสะพานที่ใกล้ที่สุดอัตโนมัติ!
+            if ((startLeft && destRight) || (startRight && destLeft))
+            {
+                float avgZ = (cur.z + finalTarget.z) * 0.5f;
+                float bridgeZ = avgZ < -5.2f ? -8.15f : 0f; // เลือกสะพานหลัก (z=0) หรือสะพานชายหาด (z=-8.15)
+                float entryX = startLeft ? 9.1f : 12.9f;
+                float exitX = startLeft ? 12.9f : 9.1f;
+
+                _moveWaypoints.Enqueue(new Vector3(entryX, 0f, bridgeZ));
+                _moveWaypoints.Enqueue(new Vector3(exitX, 0f, bridgeZ));
+            }
+
+            _moveWaypoints.Enqueue(finalTarget);
+            _moveTarget = _moveWaypoints.Dequeue();
+        }
+
+        // ====================================================================
+        // ตัวละคร การถือของเหนือหัว และการทำฟาร์ม/ประมง
         // ====================================================================
         public void SetAppearance(CozyAppearance newApp)
         {
@@ -504,12 +1074,11 @@ namespace CozyFarm
             if (st != null && !st.IsEmpty)
             {
                 CozyItemDef def = CozyItemDB.Get(st.key);
-                string banner = def != null ? $"{def.thaiName} — {def.desc}" : st.key;
-                _ui?.ShowHeldBanner(banner);
+                _ui?.ShowHeldBanner(def != null ? $"{def.thaiName} — {def.desc}" : st.key);
             }
             else
             {
-                _ui?.ShowHeldBanner("มือเปล่า (เก็บผัก / รดน้ำได้)");
+                _ui?.ShowHeldBanner("มือเปล่า (เก็บผัก / คุยกับ NPC / เก็บไม้และแร่)");
             }
         }
 
@@ -542,9 +1111,6 @@ namespace CozyFarm
             }
         }
 
-        // ====================================================================
-        // ระบบทำฟาร์ม (ปลูกผักเวลาโต 2-10 นาที, รดน้ำ, เก็บเข้ากระเป๋า, เลี้ยงเป็ด, ร้านค้า)
-        // ====================================================================
         private void SetPlotCrop(RuntimePlot plot, string cropKey, float growth, bool watered)
         {
             if (plot.activeVisual != null)
@@ -574,7 +1140,6 @@ namespace CozyFarm
         private void UpdatePlotVisualScale(RuntimePlot plot)
         {
             if (plot.activeVisual == null) return;
-
             float gScale = Mathf.Lerp(0.32f, 1.0f, Mathf.Clamp01(plot.growth));
             float readyPulse = plot.growth >= 1f ? (1f + Mathf.Sin(Time.time * 5.5f + plot.id) * 0.08f) : 1f;
             plot.activeVisual.transform.localScale = Vector3.one * (gScale * plot.springScale * readyPulse);
@@ -597,21 +1162,6 @@ namespace CozyFarm
             _targetCamYaw = 0f;
         }
 
-        public void WalkToRestaurantOrOpenShop()
-        {
-            CozySoundSynth.Instance?.PlayPop();
-            if (Vector3.Distance(_twigRoot.position, _restaurantDoorPos) < 2.4f)
-            {
-                InteractWithRestaurant();
-            }
-            else
-            {
-                _moveTarget = _restaurantDoorPos;
-                _pendingArrivalAction = InteractWithRestaurant;
-                ShowToast("กำลังเดินไปร้าน Text Restaurant เพื่อขายผลผลิตและซื้อเมล็ดพันธุ์!");
-            }
-        }
-
         private void HandleScreenTouch(Vector2 screenPos, bool isDrag)
         {
             if (mainCamera == null || (_ui != null && _ui.IsAnyModalOpen)) return;
@@ -623,72 +1173,85 @@ namespace CozyFarm
 
             Vector3 hitPoint = ray.GetPoint(enter);
 
-            // 1. จิ้มร้านอาหาร
-            if (!isDrag && Vector3.Distance(hitPoint, _restaurantPos) < 2.4f)
-            {
-                if (Vector3.Distance(_twigRoot.position, _restaurantDoorPos) < 2.1f)
-                    InteractWithRestaurant();
-                else
-                {
-                    _moveTarget = _restaurantDoorPos;
-                    _pendingArrivalAction = InteractWithRestaurant;
-                }
+            // 0. หากเปิดโหมดเก็บ/ย้ายเฟอร์นิเจอร์ -> จิ้มเพื่อเก็บเฟอร์นิเจอร์เข้ากระเป๋า
+            if (!isDrag && _removeDecorMode && TryPickupDecorNear(hitPoint))
                 return;
+
+            // 1. เช็กจิ้มป้ายแต่งบ้าน หรือ โต๊ะคราฟของข้างบ้านของเรา
+            if (!isDrag)
+            {
+                Vector3 homeSignPos = _playerHousePos + new Vector3(-3.35f, 0f, -1.6f);
+                Vector3 craftBenchPos = _playerHousePos + new Vector3(3.65f, 0f, -1.1f);
+                if (Vector3.Distance(hitPoint, homeSignPos) < 1.35f)
+                {
+                    _ui?.ToggleHomeModal();
+                    return;
+                }
+                if (Vector3.Distance(hitPoint, craftBenchPos) < 1.45f)
+                {
+                    _ui?.ToggleCraftModal();
+                    return;
+                }
             }
 
-            // 2. จิ้มบ่อน้ำ
+            // 2. เช็กจิ้ม NPC หรือ อาคารทุกหลังในหมู่บ้าน & ร้านอาหาร (เดินข้ามสะพานไปหาอัตโนมัติ!)
+            if (!isDrag)
+            {
+                foreach (RuntimeNPC npc in _npcs)
+                {
+                    bool hitNpc = Vector3.Distance(hitPoint, npc.pos) < 1.35f;
+                    bool hitBuilding = Vector3.Distance(hitPoint, npc.buildingPos) < 2.15f;
+                    if (hitNpc || hitBuilding)
+                    {
+                        RuntimeNPC targetNpc = npc;
+                        Vector3 talkSpot = targetNpc.pos + new Vector3(0f, 0f, -0.95f);
+                        if (Vector3.Distance(_twigRoot.position, targetNpc.pos) < 2.5f)
+                            InteractWithNPC(targetNpc);
+                        else
+                            SetDestinationWithBridgeRouting(talkSpot, () => InteractWithNPC(targetNpc));
+                        return;
+                    }
+                }
+            }
+
+            // 3. เช็กจิ้มบ่อน้ำเป็ดน้อย
             Vector2 pondRel = new Vector2((hitPoint.x - _pondCenter.x) / (PondRx + 0.5f), (hitPoint.z - _pondCenter.z) / (PondRz + 0.5f));
             if (!isDrag && pondRel.magnitude <= 1.05f)
             {
                 Vector3 standSpot = _pierPos + new Vector3(-0.55f, 0f, 0f);
-                if (Vector3.Distance(_twigRoot.position, standSpot) < 2.1f)
-                    InteractWithPond();
-                else
-                {
-                    _moveTarget = standSpot;
-                    _pendingArrivalAction = InteractWithPond;
-                }
+                if (Vector3.Distance(_twigRoot.position, standSpot) < 2.1f) InteractWithPond();
+                else SetDestinationWithBridgeRouting(standSpot, InteractWithPond);
                 return;
             }
 
-            // 2.5 เช็กจิ้มสัตว์เลี้ยง (ไก่ / วัว)
+            // 4. เช็กจิ้มสัตว์เลี้ยงในเล้าไก่ & โรงนาวัว
             if (!isDrag)
             {
                 foreach (RuntimeAnimal an in _animals)
                 {
-                    if (Vector3.Distance(hitPoint, an.root.position) < 1.3f)
+                    if (Vector3.Distance(hitPoint, an.root.position) < 1.25f)
                     {
                         RuntimeAnimal targetAn = an;
-                        if (Vector3.Distance(_twigRoot.position, an.root.position) < 2.2f)
-                            InteractWithAnimal(targetAn);
-                        else
-                        {
-                            _moveTarget = an.root.position + new Vector3(0f, 0f, 0.9f);
-                            _pendingArrivalAction = () => InteractWithAnimal(targetAn);
-                        }
+                        if (Vector3.Distance(_twigRoot.position, an.root.position) < 2.4f) InteractWithAnimal(targetAn);
+                        else SetDestinationWithBridgeRouting(an.root.position + new Vector3(0.8f, 0f, -0.6f), () => InteractWithAnimal(targetAn));
                         return;
                     }
                 }
 
-                // 2.6 เช็กจิ้ม NPC ในหมู่บ้านและชาวประมง
-                foreach (RuntimeNPC npc in _npcs)
+                // 4.5 เช็กจิ้มกองไม้ & โขดหินแร่เพื่อเก็บวัสดุคราฟ
+                foreach (RuntimeResourceNode node in _resourceNodes)
                 {
-                    if (Vector3.Distance(hitPoint, npc.pos) < 1.4f)
+                    if (node.ready && Vector3.Distance(hitPoint, node.pos) < 1.3f)
                     {
-                        RuntimeNPC targetNpc = npc;
-                        if (Vector3.Distance(_twigRoot.position, npc.pos) < 2.3f)
-                            InteractWithNPC(targetNpc);
-                        else
-                        {
-                            _moveTarget = npc.pos + new Vector3(0f, 0f, 1.1f);
-                            _pendingArrivalAction = () => InteractWithNPC(targetNpc);
-                        }
+                        RuntimeResourceNode targetNode = node;
+                        if (Vector3.Distance(_twigRoot.position, node.pos) < 2.3f) HarvestResourceNode(targetNode);
+                        else SetDestinationWithBridgeRouting(node.pos + new Vector3(0f, 0f, -0.9f), () => HarvestResourceNode(targetNode));
                         return;
                     }
                 }
             }
 
-            // 3. จิ้มหรือปาดแปลงผัก
+            // 5. เช็กจิ้มหรือปาดแปลงผัก
             RuntimePlot hitPlot = null;
             float bestD = 0.78f;
             foreach (RuntimePlot pl in _plots)
@@ -704,55 +1267,95 @@ namespace CozyFarm
 
                 if (Vector3.Distance(_twigRoot.position, hitPlot.worldPos) < 2.25f || isDrag)
                 {
-                    _moveTarget = new Vector3(hitPlot.worldPos.x, 0f, hitPlot.worldPos.z + 0.45f);
+                    SetDestinationWithBridgeRouting(new Vector3(hitPlot.worldPos.x, 0f, hitPlot.worldPos.z + 0.45f), null);
                     InteractWithPlot(hitPlot, isDrag);
                 }
                 else
                 {
                     RuntimePlot targetPlot = hitPlot;
-                    _moveTarget = new Vector3(targetPlot.worldPos.x, 0f, targetPlot.worldPos.z + 0.45f);
-                    _pendingArrivalAction = () => InteractWithPlot(targetPlot, false);
+                    SetDestinationWithBridgeRouting(new Vector3(targetPlot.worldPos.x, 0f, targetPlot.worldPos.z + 0.45f), () => InteractWithPlot(targetPlot, false));
                 }
                 return;
             }
 
-            // 3.5 ถ้าถือเบ็ดตกปลาและจิ้มแม่น้ำหรือทะเล -> เดินไปริมน้ำแล้วตกปลา
             CozyItemStack held = _inventory.Get(_selectedHotbarSlot);
-            if (!isDrag && held != null && held.key == CozyItemDB.FishingRod)
+            string heldKey = (held != null && !held.IsEmpty) ? held.key : "";
+
+            // 6. ถ้าถือเฟอร์นิเจอร์/สิ่งปลูกสร้าง -> วางตรงจุดที่จิ้ม!
+            if (!isDrag && !string.IsNullOrEmpty(heldKey) && CozyItemDB.Get(heldKey)?.kind == CozyItemKind.Decor)
             {
-                bool tappedRiver = hitPoint.x >= 9.2f && hitPoint.x <= 12.8f && hitPoint.z > -7.2f;
-                bool tappedSea = hitPoint.z <= -7.2f;
+                if (TryPlaceHeldDecorAt(hitPoint)) return;
+            }
+
+            // 7. ถ้าถือเบ็ดตกปลาและจิ้มผิวน้ำแม่น้ำหรือทะเล (ยกเว้นตัวสะพานไม้และท่าเรือ!)
+            if (!isDrag && CozyItemDB.IsFishingRod(heldKey))
+            {
+                bool onBridge = IsOnAnyBridge(hitPoint) || IsOnSeaPier(hitPoint);
+                bool tappedRiver = !onBridge && hitPoint.x >= 9.5f && hitPoint.x <= 12.5f && hitPoint.z > -7.2f;
+                bool tappedSea = !onBridge && hitPoint.z <= -9.8f;
                 if (tappedRiver || tappedSea)
                 {
+                    int rodTier = CozyItemDB.Get(heldKey)?.toolTier ?? 0;
                     Vector3 fishSpot = tappedSea
-                        ? new Vector3(Mathf.Clamp(hitPoint.x, -8f, 28f), 0f, -9.2f)
-                        : new Vector3(hitPoint.x < 11f ? 9.4f : 12.6f, 0f, Mathf.Clamp(hitPoint.z, -6.8f, 3.2f));
-                    _moveTarget = fishSpot;
-                    _pendingArrivalAction = () => StartFishing(tappedSea);
+                        ? new Vector3(Mathf.Clamp(hitPoint.x, -8f, 28f), 0f, -9.3f)
+                        : new Vector3(_twigRoot.position.x <= 11f ? 9.3f : 12.7f, 0f, Mathf.Clamp(hitPoint.z, -6.8f, 4.2f));
+                    SetDestinationWithBridgeRouting(fishSpot, () => StartFishing(tappedSea, rodTier));
                     return;
                 }
             }
 
-            // 3.6 ถ้าถือจอบและจิ้มพื้นหญ้าในเขตฟาร์ม -> เดินไปขุดแปลงผักใหม่
-            if (!isDrag && held != null && held.key == CozyItemDB.Hoe && hitPoint.x >= -8.5f && hitPoint.x <= 8.5f && hitPoint.z >= -6.5f && hitPoint.z <= 1.2f && !IsPositionBlocked(hitPoint))
+            // 8. ถ้าถือจอบและจิ้มพื้นหญ้าในเขตฟาร์ม -> ขุดแปลงผักเพิ่ม
+            if (!isDrag && CozyItemDB.IsHoe(heldKey) && hitPoint.x >= -9.0f && hitPoint.x <= 8.8f && hitPoint.z >= -6.6f && hitPoint.z <= 1.2f && !IsPositionBlocked(hitPoint))
             {
+                int hoeTier = CozyItemDB.Get(heldKey)?.toolTier ?? 0;
                 Vector3 digPos = new Vector3(hitPoint.x, 0.16f, hitPoint.z);
-                _moveTarget = new Vector3(digPos.x, 0f, digPos.z + 0.5f);
-                _pendingArrivalAction = () => TryDigNewPlot(digPos);
+                SetDestinationWithBridgeRouting(new Vector3(digPos.x, 0f, digPos.z + 0.5f), () => TryDigNewPlot(digPos, hoeTier));
                 return;
             }
 
-            // 4. จิ้มพื้นหญ้า/ถนน/สะพานเพื่อเดิน
+            // 9. จิ้มพื้นหญ้า/ถนน/ในบ้าน/สะพาน/หมู่บ้าน เพื่อเดินไป (ข้ามสะพานอัตโนมัติ!)
             if (!isDrag && !IsPositionBlocked(hitPoint))
             {
-                _moveTarget = new Vector3(Mathf.Clamp(hitPoint.x, -9.0f, 29.0f), 0f, Mathf.Clamp(hitPoint.z, -11.4f, 3.6f));
-                _pendingArrivalAction = null;
+                Vector3 dest = new Vector3(Mathf.Clamp(hitPoint.x, -19.0f, 29.5f), 0f, Mathf.Clamp(hitPoint.z, -11.8f, 5.4f));
+                SetDestinationWithBridgeRouting(dest, null);
             }
         }
 
         public void TriggerNearestContextAction()
         {
             if (_twigRoot == null) return;
+
+            // เช็ก NPC ที่อยู่ใกล้ที่สุดก่อน
+            RuntimeNPC nearNpc = null;
+            float bestNpcD = 2.4f;
+            foreach (RuntimeNPC npc in _npcs)
+            {
+                float d = Vector3.Distance(_twigRoot.position, npc.pos);
+                if (d < bestNpcD) { bestNpcD = d; nearNpc = npc; }
+            }
+            if (nearNpc != null) { InteractWithNPC(nearNpc); return; }
+
+            // เช็กสัตว์เลี้ยงใกล้ตัว
+            foreach (RuntimeAnimal an in _animals)
+            {
+                if (Vector3.Distance(_twigRoot.position, an.root.position) < 2.2f)
+                {
+                    InteractWithAnimal(an);
+                    return;
+                }
+            }
+
+            // เช็กกองไม้/แร่ใกล้ตัว
+            foreach (RuntimeResourceNode node in _resourceNodes)
+            {
+                if (node.ready && Vector3.Distance(_twigRoot.position, node.pos) < 2.2f)
+                {
+                    HarvestResourceNode(node);
+                    return;
+                }
+            }
+
+            // เช็กบ่อน้ำ & แปลงผัก
             RuntimePlot nearestPlot = null;
             float minD = 1.95f;
             foreach (RuntimePlot pl in _plots)
@@ -762,19 +1365,23 @@ namespace CozyFarm
             }
 
             float dPond = Vector3.Distance(_twigRoot.position, _pierPos);
-            float dRest = Vector3.Distance(_twigRoot.position, _restaurantDoorPos);
-
-            if (dRest < minD && dRest < dPond)
-                InteractWithRestaurant();
-            else if (dPond < minD)
-                InteractWithPond();
-            else if (nearestPlot != null)
-                InteractWithPlot(nearestPlot, false);
-            else if (_plots.Count > 0)
+            if (dPond < minD && dPond < 2.2f) InteractWithPond();
+            else if (nearestPlot != null) InteractWithPlot(nearestPlot, false);
+            else
             {
-                RuntimePlot first = _plots[0];
-                _moveTarget = new Vector3(first.worldPos.x, 0f, first.worldPos.z + 0.45f);
-                _pendingArrivalAction = () => InteractWithPlot(first, false);
+                // ถ้าถือเบ็ดอยู่ใกล้แม่น้ำหรือทะเล ให้เหวี่ยงเบ็ดตกปลาได้เลย
+                CozyItemStack held = _inventory.Get(_selectedHotbarSlot);
+                if (held != null && CozyItemDB.IsFishingRod(held.key))
+                {
+                    int rodTier = CozyItemDB.Get(held.key)?.toolTier ?? 0;
+                    if (_twigRoot.position.z < -8.6f) { StartFishing(true, rodTier); return; }
+                    if (Mathf.Abs(_twigRoot.position.x - 11.0f) < 3.0f) { StartFishing(false, rodTier); return; }
+                }
+                if (_plots.Count > 0)
+                {
+                    RuntimePlot first = _plots[0];
+                    SetDestinationWithBridgeRouting(new Vector3(first.worldPos.x, 0f, first.worldPos.z + 0.45f), () => InteractWithPlot(first, false));
+                }
             }
         }
 
@@ -784,25 +1391,29 @@ namespace CozyFarm
             CozyItemStack held = _inventory.Get(_selectedHotbarSlot);
             CozyItemDef heldDef = (held != null && !held.IsEmpty) ? CozyItemDB.Get(held.key) : null;
 
-            // 1. ผักโตเต็มที่แล้ว -> เก็บเข้ากระเป๋า!
+            // 1. ผักโตเต็มที่แล้ว -> เก็บเข้ากระเป๋า + ลุ้นผลผลิต x2 จากสกิลเกษตรกรมือทอง + รับ XP!
             if (!string.IsNullOrEmpty(pl.cropKey) && pl.growth >= 1f)
             {
                 CozyItemDef cropDef = CozyItemDB.Crop(pl.cropKey);
-                int leftover = _inventory.Add(pl.cropKey, 1);
-                if (leftover > 0)
+                int yieldCount = (UnityEngine.Random.value < _skills.DoubleHarvestChance) ? 2 : 1;
+                if (_inventory.Add(pl.cropKey, yieldCount) > 0)
                 {
-                    ShowToast("กระเป๋าเต็มแล้ว! นำผลผลิตไปขายที่ร้านอาหารก่อนนะ");
+                    ShowToast("กระเป๋าเต็มแล้ว! นำผลผลิตไปขายที่ร้านค้าหรือร้านอาหารก่อนนะ");
                     return;
                 }
                 SetPlotCrop(pl, null, 0f, false);
+                int xpGain = Mathf.Max(4, (cropDef != null ? cropDef.sellPrice / 4 : 4)) * yieldCount;
+                GrantPlayerXp(xpGain);
                 CozySoundSynth.Instance?.PlayHarvest();
                 Spawn3DBurst(pl.worldPos + Vector3.up * 0.4f, CozyModelFactory.Hex("#86EFAC"), 9);
-                ShowToast($"เก็บ \"{cropDef?.thaiName}\" เข้ากระเป๋าแล้ว!");
+                ShowToast(yieldCount > 1
+                    ? $"สกิลมือทองทำงาน! เก็บ \"{cropDef?.thaiName}\" ได้ x2 ชิ้น (+{xpGain} XP)!"
+                    : $"เก็บ \"{cropDef?.thaiName}\" เข้ากระเป๋าแล้ว (+{xpGain} XP)!");
                 RefreshHUD();
                 return;
             }
 
-            // 2. แปลงว่าง -> ปลูกเมล็ดที่กำลังถืออยู่ในช่อง Hotbar
+            // 2. แปลงว่าง -> ปลูกซองเมล็ดที่กำลังถือ
             if (string.IsNullOrEmpty(pl.cropKey))
             {
                 if (heldDef != null && heldDef.kind == CozyItemKind.Seed)
@@ -818,33 +1429,50 @@ namespace CozyFarm
                 }
                 else if (!fromSwipe)
                 {
-                    ShowToast("เลือกซองเมล็ดในช่อง 1-5 ด้านล่างเพื่อปลูกผัก (หรือเปิดกระเป๋าลากเมล็ดลงช่อง)");
+                    ShowToast("เลือกซองเมล็ดในช่อง 1-5 ด้านล่างเพื่อปลูกผักนะ!");
                 }
                 return;
             }
 
-            // 3. ผักกำลังโตแต่ยังไม่รดน้ำ -> รดน้ำ!
+            // 3. รดน้ำ (รองรับบัวรดน้ำสีเงิน 3x3 และบัวรดน้ำทองคำ 5x5 + เร่งโต 15%!)
             if (!pl.watered)
             {
-                pl.watered = true;
-                pl.soilRenderer.sharedMaterial = _wetSoilMat;
-                pl.springScale = 1.32f;
-                pl.springVel = 6.5f;
-                UpdatePlotVisualScale(pl);
+                int canTier = (heldDef != null && CozyItemDB.IsWateringCan(heldDef.key)) ? heldDef.toolTier : 0;
+                float radius = canTier == 2 ? 2.7f : (canTier == 1 ? 1.5f : 0.3f);
+                int wateredCnt = 0;
+
+                foreach (RuntimePlot other in _plots)
+                {
+                    if (!string.IsNullOrEmpty(other.cropKey) && other.growth < 1f &&
+                        Vector2.Distance(new Vector2(pl.worldPos.x, pl.worldPos.z), new Vector2(other.worldPos.x, other.worldPos.z)) <= radius)
+                    {
+                        if (!other.watered)
+                        {
+                            other.watered = true;
+                            other.soilRenderer.sharedMaterial = _wetSoilMat;
+                            other.springScale = 1.32f;
+                            other.springVel = 6.5f;
+                            wateredCnt++;
+                        }
+                        if (canTier == 2)
+                            other.growth = Mathf.Min(1f, other.growth + 0.15f);
+                        UpdatePlotVisualScale(other);
+                    }
+                }
+
                 CozySoundSynth.Instance?.PlayWater();
-                Spawn3DBurst(pl.worldPos + Vector3.up * 0.4f, CozyModelFactory.Hex("#7DD3FC"), 8);
-                float rem = GetPlotRemainingSeconds(pl);
-                CozyItemDef cDef = CozyItemDB.Crop(pl.cropKey);
-                ShowToast($"รดน้ำชุ่มฉ่ำ! {cDef?.thaiName} จะโตเต็มที่ในอีก {CozyItemDB.FormatTime(rem)} นาที");
+                Spawn3DBurst(pl.worldPos + Vector3.up * 0.4f, CozyModelFactory.Hex("#7DD3FC"), 8 + canTier * 4);
+                ShowToast(wateredCnt > 1
+                    ? $"รดน้ำชุ่มฉ่ำรวดเดียว {wateredCnt} แปลงด้วย{heldDef?.thaiName}!"
+                    : $"รดน้ำชุ่มฉ่ำ! เหลืออีก {CozyItemDB.FormatTime(GetPlotRemainingSeconds(pl))} นาทีจะเก็บได้");
                 return;
             }
 
-            // 4. รดน้ำแล้วกำลังโต -> บอกเวลาที่เหลือ
             if (!fromSwipe)
             {
                 float rem = GetPlotRemainingSeconds(pl);
                 CozyItemDef cDef = CozyItemDB.Crop(pl.cropKey);
-                ShowToast($"{cDef?.thaiName} กำลังโต ({Mathf.FloorToInt(pl.growth * 100f)}%) — เหลือเวลาอีก {CozyItemDB.FormatTime(rem)} นาที");
+                ShowToast($"{cDef?.thaiName} กำลังโต ({Mathf.FloorToInt(pl.growth * 100f)}%) — อีก {CozyItemDB.FormatTime(rem)} นาที");
             }
         }
 
@@ -855,6 +1483,31 @@ namespace CozyFarm
             if (def == null) return 0f;
             float speedMul = pl.watered ? 1.0f : CozyItemDB.UnwateredSpeed;
             return ((1f - pl.growth) * def.growSeconds) / speedMul;
+        }
+
+        private void HarvestResourceNode(RuntimeResourceNode node)
+        {
+            if (!node.ready) return;
+            string mainDrop = node.isOre ? CozyItemDB.MatStone : CozyItemDB.MatWood;
+            if (_inventory.Add(mainDrop, 2) > 0)
+            {
+                ShowToast("กระเป๋าเต็ม! เคลียร์ช่องก่อนเก็บวัสดุนนะ");
+                return;
+            }
+            bool gotIron = node.isOre && UnityEngine.Random.value < 0.55f;
+            if (gotIron) _inventory.Add(CozyItemDB.MatIron, 1);
+
+            node.ready = false;
+            node.respawnTimer = 110f;
+            if (node.root != null) node.root.gameObject.SetActive(false);
+
+            GrantPlayerXp(node.isOre ? 9 : 7);
+            CozySoundSynth.Instance?.PlayHarvest();
+            Spawn3DBurst(node.pos + Vector3.up * 0.4f, CozyModelFactory.Hex(node.isOre ? "#94A3B8" : "#CA8A04"), 8);
+            ShowToast(node.isOre
+                ? (gotIron ? "สกัดหินแร่ x2 และได้ แร่เหล็กเงิน x1!" : "สกัดหินแร่ธรรมชาติ x2 เข้ากระเป๋าแล้ว!")
+                : "เก็บไม้เนื้อดี x2 เข้ากระเป๋าแล้ว! นำไปคราฟของได้เลย");
+            RefreshHUD();
         }
 
         private void InteractWithPond()
@@ -868,11 +1521,12 @@ namespace CozyFarm
                     return;
                 }
                 _pondEggReady = false;
-                _eggRespawnTimer = CozyItemDB.DuckEggSeconds; // 150 วินาที (2 นาทีครึ่ง)
+                _eggRespawnTimer = CozyItemDB.DuckEggSeconds / _skills.AnimalSpeedMultiplier;
                 if (_goldenEggObj != null) _goldenEggObj.gameObject.SetActive(false);
+                GrantPlayerXp(10);
                 CozySoundSynth.Instance?.PlayHarvest();
                 Spawn3DBurst(_pierPos + Vector3.up * 0.4f, CozyModelFactory.Hex("#FDE047"), 8);
-                ShowToast($"เก็บไข่เป็ดทองคำเข้ากระเป๋าแล้ว! (เป็ดจะออกไข่ฟองถัดไปใน {CozyItemDB.FormatTime(_eggRespawnTimer)} นาที)");
+                ShowToast("เก็บไข่เป็ดทองคำเข้ากระเป๋าแล้ว (+10 XP)!");
                 RefreshHUD();
             }
             else
@@ -884,35 +1538,140 @@ namespace CozyFarm
                     d.scaleBounce = 1.38f;
                     Spawn3DBurst(d.root.position + Vector3.up * 0.35f, CozyModelFactory.Hex("#FDA4AF"), 4);
                 }
-                for (int i = 0; i < Mathf.Min(3, _fishes.Count); i++)
-                    _fishes[i].jumpT = 0.01f;
+                for (int i = 0; i < Mathf.Min(3, _fishes.Count); i++) _fishes[i].jumpT = 0.01f;
 
                 if (_feedCooldown <= 0f && _eggRespawnTimer > 15f)
                 {
                     _eggRespawnTimer = Mathf.Max(5f, _eggRespawnTimer - 15f);
                     _feedCooldown = 25f;
-                    ShowToast($"ให้อาหารเป็ดน้อยอารมณ์ดี! เร่งเวลาออกไข่เร็วขึ้น (เหลืออีก {CozyItemDB.FormatTime(_eggRespawnTimer)} นาที)");
+                    ShowToast($"เป็ดน้อยดีใจ! เร่งเวลาออกไข่ (เหลืออีก {CozyItemDB.FormatTime(_eggRespawnTimer)} นาที)");
                 }
                 else
                 {
-                    ShowToast($"เป็ดน้อยกำลังฟักไข่ดุ๊กดิ๊ก — อีก {CozyItemDB.FormatTime(_eggRespawnTimer)} นาทีจะมีไข่เป็ดที่สะพานไม้");
+                    ShowToast($"อีก {CozyItemDB.FormatTime(_eggRespawnTimer)} นาทีเป็ดน้อยจะออกไข่ทองคำ");
                 }
             }
         }
 
-        private void InteractWithRestaurant()
+        private void InteractWithAnimal(RuntimeAnimal an)
         {
-            _twigSpringVel = 6.5f;
-            _restaurantBounce = 1.15f;
-
-            // หากผู้เล่นเหรียญหมดและไม่มีเมล็ดเหลือเลย เชฟใจดีแจกเมล็ดผักกาดหอมฟรี 3 เมล็ดไม่ให้เกมตัน
-            if (_coins < 2 && CountAnySeeds() == 0 && CountSellableProduce(out _) == 0)
+            _twigSpringVel = 6.0f;
+            if (an.ready)
             {
-                _inventory.Add("seed_herb", 3);
-                ShowToast("เชฟใจดีแถมเมล็ดผักกาดหอมฟรีให้ 3 ซอง เอาไปปลูกตั้งตัวได้เลย!");
+                string itemKey = an.isCow ? CozyItemDB.Milk : CozyItemDB.ChickenEgg;
+                int qty = (UnityEngine.Random.value < _skills.DoubleHarvestChance) ? 2 : 1;
+                if (_inventory.Add(itemKey, qty) > 0)
+                {
+                    ShowToast("กระเป๋าเต็ม! ขายของก่อนมาเก็บผลผลิตสัตว์นะ");
+                    return;
+                }
+                an.ready = false;
+                float baseSec = an.isCow ? CozyItemDB.MilkSeconds : CozyItemDB.ChickenEggSeconds;
+                an.timer = baseSec / _skills.AnimalSpeedMultiplier;
+                if (an.readyBadge != null) an.readyBadge.SetActive(false);
+
+                int xp = (an.isCow ? 14 : 8) * qty;
+                GrantPlayerXp(xp);
+                CozySoundSynth.Instance?.PlayHarvest();
+                Spawn3DBurst(an.root.position + Vector3.up * 0.6f, CozyModelFactory.Hex("#FDE047"), 8);
+                ShowToast(an.isCow ? $"รีดนมวัวอุ่นๆ x{qty} ใส่กระเป๋าแล้ว (+{xp} XP)!" : $"เก็บไข่ไก่สด x{qty} ใส่กระเป๋าแล้ว (+{xp} XP)!");
+                RefreshHUD();
+            }
+            else
+            {
+                CozyItemStack held = _inventory.Get(_selectedHotbarSlot);
+                if (held != null && held.key == CozyItemDB.AnimalFeed)
+                {
+                    _inventory.RemoveAt(_selectedHotbarSlot, 1);
+                    an.timer = Mathf.Max(2f, an.timer - 65f);
+                    GrantPlayerXp(5);
+                    CozySoundSynth.Instance?.PlayHarvest();
+                    Spawn3DBurst(an.root.position + Vector3.up * 0.6f, CozyModelFactory.Hex("#FACC15"), 8);
+                    ShowToast($"ให้อาหารสัตว์พรีเมียม! เร่งผลผลิตเร็วขึ้น 1 นาที (เหลือ {CozyItemDB.FormatTime(an.timer)})");
+                }
+                else
+                {
+                    an.timer = Mathf.Max(5f, an.timer - 10f);
+                    CozySoundSynth.Instance?.PlayPop();
+                    Spawn3DBurst(an.root.position + Vector3.up * 0.6f, CozyModelFactory.Hex("#FDA4AF"), 5);
+                    ShowToast($"ลูบหัว{(an.isCow ? "แม่วัว" : "แม่ไก่")}อารมณ์ดี! (เหลืออีก {CozyItemDB.FormatTime(an.timer)} นาที)");
+                }
+            }
+        }
+
+        private void InteractWithNPC(RuntimeNPC npc)
+        {
+            _twigSpringVel = 5.5f;
+            if (npc.role == "chef")
+            {
+                _restaurantBounce = 1.15f;
+                if (_coins < 2 && CountAnySeeds() == 0 && CountSellableProduce(out _) == 0)
+                    _inventory.Add("seed_herb", 3);
             }
 
-            _ui?.OpenShopModal();
+            if (npc.role == "fisherman")
+                _ui?.OpenFishermanModal();
+            else
+                _ui?.OpenNpcServiceModal(npc.role, npc.title, npc.greeting);
+        }
+
+        private void TryDigNewPlot(Vector3 pos, int hoeTier)
+        {
+            if (_plots.Count >= _skills.MaxTotalPlots)
+            {
+                ShowToast($"ขุดแปลงผักเต็มโควตา ({_skills.MaxTotalPlots} แปลง) แล้ว! อัป 'สกิลเกษตรกรมือทอง' เพื่อขุดเพิ่มนะ");
+                return;
+            }
+
+            foreach (RuntimePlot pl in _plots)
+            {
+                if (Vector2.Distance(new Vector2(pos.x, pos.z), new Vector2(pl.worldPos.x, pl.worldPos.z)) < 1.05f)
+                {
+                    ShowToast("ตรงนี้มีแปลงผักอยู่แล้ว ขุดห่างออกไปอีกนิดนะ!");
+                    return;
+                }
+            }
+
+            RuntimePlot rp = CreateSoilPlotObject(_plots.Count, pos, true);
+            rp.springScale = 0.5f;
+            rp.springVel = 9f;
+            if (hoeTier >= 2)
+            {
+                rp.watered = true;
+                rp.soilRenderer.sharedMaterial = _wetSoilMat;
+            }
+            _plots.Add(rp);
+
+            string bonusMsg = "";
+            if (hoeTier >= 1 && UnityEngine.Random.value < 0.45f)
+            {
+                string ore = (hoeTier >= 2 && UnityEngine.Random.value < 0.5f) ? CozyItemDB.MatIron : CozyItemDB.MatStone;
+                _inventory.Add(ore, 1);
+                bonusMsg = $" + ขุดเจอ {CozyItemDB.Get(ore)?.thaiName}!";
+            }
+
+            GrantPlayerXp(4);
+            _twigSpringVel = 6.5f;
+            CozySoundSynth.Instance?.PlayPop();
+            Spawn3DBurst(pos + Vector3.up * 0.2f, CozyModelFactory.Hex("#B88B5A"), 8);
+            ShowToast($"ขุดแปลงผักใหม่สำเร็จ ({_plots.Count}/{_skills.MaxTotalPlots}){bonusMsg}");
+            SaveOfflineProgress();
+        }
+
+        private void StartFishing(bool isSea, int rodTier)
+        {
+            if (_isFishing) return;
+            _isFishing = true;
+            _fishingSea = isSea;
+            _fishingRodTier = rodTier;
+            _fishingTimer = rodTier == 2 ? 1.0f : (rodTier == 1 ? 1.4f : 2.1f);
+            CozySoundSynth.Instance?.PlayWater();
+
+            Vector3 bobPos = _twigRoot.position + (isSea ? Vector3.back * 1.45f : (_twigRoot.position.x < 11f ? Vector3.right : Vector3.left) * 1.45f);
+            bobPos.y = 0.14f;
+            if (_fishingBobber != null) Destroy(_fishingBobber);
+            _fishingBobber = CozyModelFactory.CreatePart("FishingBobber", worldContainer, PrimitiveType.Sphere, bobPos, Vector3.one * 0.22f, CozyModelFactory.Hex("#EF4444"), Vector3.zero, 0.01f);
+            ShowToast(isSea ? "เหวี่ยงเบ็ดตกปลาทะเล... รอปลากินเบ็ด!" : "เหวี่ยงเบ็ดตกปลาน้ำจืดที่แม่น้ำ... รอปลากินเบ็ด!");
         }
 
         private int CountAnySeeds()
@@ -927,10 +1686,11 @@ namespace CozyFarm
             return total;
         }
 
-        public int CountSellableProduce(out int totalValue)
+        public int CountSellableProduce(out int totalValue, bool fishermanBonus = false)
         {
             int count = 0;
-            totalValue = 0;
+            float sum = 0f;
+            float mult = _skills.GetSellPriceMultiplier(HomeBeautyScore);
             foreach (CozyItemStack s in _inventory.slots)
             {
                 if (s.IsEmpty) continue;
@@ -938,19 +1698,21 @@ namespace CozyFarm
                 if (d != null && d.kind == CozyItemKind.Produce)
                 {
                     count += s.count;
-                    totalValue += s.count * d.sellPrice;
+                    float fishExtra = (fishermanBonus && CozyItemDB.IsFish(s.key)) ? 1.15f : 1.0f;
+                    sum += s.count * d.sellPrice * mult * fishExtra;
                 }
             }
+            totalValue = Mathf.RoundToInt(sum);
             return count;
         }
 
-        public void SellAllProduceFromInventory()
+        public void SellAllProduceFromInventory(bool fishermanBonus = false)
         {
-            int soldCount = CountSellableProduce(out int earned);
+            int soldCount = CountSellableProduce(out int earned, fishermanBonus);
             if (soldCount <= 0)
             {
                 CozySoundSynth.Instance?.PlayPop();
-                ShowToast("ยังไม่มีผลผลิตในกระเป๋าให้ขายเลยจ้า");
+                ShowToast("ยังไม่มีผลผลิตหรือปลาในกระเป๋าให้ขายเลยจ้า");
                 return;
             }
 
@@ -964,11 +1726,13 @@ namespace CozyFarm
             }
 
             _coins += earned;
+            int xpEarned = Mathf.Max(5, earned / 5); // ขายของได้ XP ตามมูลค่าการค้า
+            GrantPlayerXp(xpEarned);
             _inventory.NotifyChanged();
             _restaurantBounce = 1.18f;
             CozySoundSynth.Instance?.PlayCoin();
-            Spawn3DBurst(_restaurantDoorPos + Vector3.up * 0.8f, CozyModelFactory.Hex("#FBBF24"), 14);
-            ShowToast($"ขายผลผลิต {soldCount} ชิ้น รับเงิน +{earned} เหรียญ!");
+            Spawn3DBurst(PlayerPosition + Vector3.up * 0.8f, CozyModelFactory.Hex("#FBBF24"), 14);
+            ShowToast($"ขายผลผลิต {soldCount} ชิ้น รับ +{earned} เหรียญ และ +{xpEarned} XP!");
             RefreshHUD();
             SaveOfflineProgress();
         }
@@ -982,7 +1746,7 @@ namespace CozyFarm
             if (_coins < cost)
             {
                 CozySoundSynth.Instance?.PlayPop();
-                ShowToast($"เหรียญไม่พอ! ต้องใช้ {cost} เหรียญ (ตอนนี้มี {_coins})");
+                ShowToast($"เหรียญไม่พอ! ต้องใช้ {cost} เหรียญ");
                 return;
             }
 
@@ -1003,148 +1767,29 @@ namespace CozyFarm
 
         public void TradeFishForItem(string fishKey, int fishCost, string rewardKey, int rewardCount)
         {
-            if (_inventory.CountOf(fishKey) < fishCost)
+            if (!_inventory.ConsumeKey(fishKey, fishCost))
             {
                 CozySoundSynth.Instance?.PlayPop();
-                CozyItemDef fDef = CozyItemDB.Get(fishKey);
-                ShowToast($"ปลาไม่พอแลก! ต้องใช้ {fDef?.thaiName} x{fishCost}");
+                ShowToast($"ปลาไม่พอแลก! ต้องใช้ {CozyItemDB.Get(fishKey)?.thaiName} x{fishCost}");
                 return;
             }
-
-            int need = fishCost;
-            for (int i = 0; i < CozyInventory.Total && need > 0; i++)
-            {
-                CozyItemStack s = _inventory.slots[i];
-                if (!s.IsEmpty && s.key == fishKey)
-                {
-                    int take = Mathf.Min(s.count, need);
-                    _inventory.RemoveAt(i, take);
-                    need -= take;
-                }
-            }
-
             _inventory.Add(rewardKey, rewardCount);
+            GrantPlayerXp(22);
             CozySoundSynth.Instance?.PlayHarvest();
-            CozyItemDef rDef = CozyItemDB.Get(rewardKey);
-            ShowToast($"แลกสำเร็จ! ได้รับ {rDef?.thaiName} x{rewardCount} เข้ากระเป๋าแล้ว");
+            ShowToast($"แลกสำเร็จ! ได้รับ {CozyItemDB.Get(rewardKey)?.thaiName} x{rewardCount} (+22 XP)");
             RefreshHUD();
             SaveOfflineProgress();
         }
 
-        private void InteractWithAnimal(RuntimeAnimal an)
-        {
-            _twigSpringVel = 6.0f;
-            if (an.ready)
-            {
-                string itemKey = an.isCow ? CozyItemDB.Milk : CozyItemDB.ChickenEgg;
-                if (_inventory.Add(itemKey, 1) > 0)
-                {
-                    ShowToast("กระเป๋าเต็ม! ขายของก่อนมาเก็บผลผลิตสัตว์นะ");
-                    return;
-                }
-                an.ready = false;
-                an.timer = an.isCow ? CozyItemDB.MilkSeconds : CozyItemDB.ChickenEggSeconds;
-                if (an.readyBadge != null) an.readyBadge.SetActive(false);
-                CozySoundSynth.Instance?.PlayHarvest();
-                Spawn3DBurst(an.root.position + Vector3.up * 0.6f, CozyModelFactory.Hex("#FDE047"), 8);
-                ShowToast(an.isCow ? "รีดนมวัวอุ่นๆ ใส่กระเป๋าแล้ว!" : "เก็บไข่ไก่สดใส่กระเป๋าแล้ว!");
-                RefreshHUD();
-            }
-            else
-            {
-                an.timer = Mathf.Max(5f, an.timer - 15f);
-                CozySoundSynth.Instance?.PlayPop();
-                Spawn3DBurst(an.root.position + Vector3.up * 0.6f, CozyModelFactory.Hex("#FDA4AF"), 5);
-                ShowToast($"{(an.isCow ? "แม่วัว" : "แม่ไก่")}อารมณ์ดี! (เหลืออีก {CozyItemDB.FormatTime(an.timer)} นาที)");
-            }
-        }
-
-        private void InteractWithNPC(RuntimeNPC npc)
-        {
-            _twigSpringVel = 5.5f;
-            CozySoundSynth.Instance?.PlayPop();
-            if (npc.role == "shop" || npc.role == "agri")
-            {
-                ShowToast($"{npc.title}: {npc.greeting}");
-                _ui?.OpenShopModal();
-            }
-            else if (npc.role == "fisherman")
-            {
-                ShowToast($"{npc.title}: {npc.greeting}");
-                _ui?.OpenFishermanModal();
-            }
-            else
-            {
-                ShowToast($"{npc.title}: {npc.greeting}");
-            }
-        }
-
-        private void TryDigNewPlot(Vector3 pos)
-        {
-            foreach (RuntimePlot pl in _plots)
-            {
-                if (Vector2.Distance(new Vector2(pos.x, pos.z), new Vector2(pl.worldPos.x, pl.worldPos.z)) < 1.05f)
-                {
-                    ShowToast("ตรงนี้มีแปลงผักอยู่แล้ว ขุดห่างออกไปอีกนิดนะ!");
-                    return;
-                }
-            }
-
-            int id = _plots.Count;
-            GameObject mound = CozyModelFactory.CreatePart($"SoilPlot_{id}", worldContainer, PrimitiveType.Cube, pos, new Vector3(0.96f, 0.14f, 0.96f), CozyModelFactory.Hex("#C4A374"), Vector3.zero, 0f, true);
-            BoxCollider plotCol = mound.AddComponent<BoxCollider>();
-            plotCol.size = new Vector3(1.1f, 0.5f, 1.1f);
-
-            GameObject socket = new GameObject("CropSocket");
-            socket.transform.SetParent(mound.transform, false);
-            socket.transform.localPosition = new Vector3(0f, 0.35f, 0f);
-
-            GameObject waterDrop = CozyModelFactory.CreatePart("WaterIndicator", mound.transform, PrimitiveType.Sphere, new Vector3(0.34f, 0.85f, -0.25f), new Vector3(0.16f, 0.22f, 0.16f), CozyModelFactory.Hex("#60A5FA"), Vector3.zero, 0.008f);
-            waterDrop.SetActive(false);
-
-            GameObject sparkle = CozyModelFactory.CreatePart("ReadyIndicator", mound.transform, PrimitiveType.Sphere, new Vector3(0f, 1.25f, 0f), new Vector3(0.20f, 0.20f, 0.20f), CozyModelFactory.Hex("#FDE047"), Vector3.zero, 0.010f);
-            sparkle.SetActive(false);
-
-            _plots.Add(new RuntimePlot
-            {
-                id = id,
-                worldPos = pos,
-                soilRenderer = mound.GetComponent<MeshRenderer>(),
-                cropSocket = socket.transform,
-                waterBadge = waterDrop,
-                readySparkle = sparkle,
-                springScale = 0.5f,
-                springVel = 9f
-            });
-
-            _twigSpringVel = 6.5f;
-            CozySoundSynth.Instance?.PlayPop();
-            Spawn3DBurst(pos + Vector3.up * 0.2f, CozyModelFactory.Hex("#B88B5A"), 8);
-            ShowToast("ขุดแปลงผักใหม่สำเร็จ! เลือกเมล็ดพันธุ์มาปลูกได้เลย");
-        }
-
-        private void StartFishing(bool isSea)
-        {
-            if (_isFishing) return;
-            _isFishing = true;
-            _fishingSea = isSea;
-            _fishingTimer = 2.0f;
-            CozySoundSynth.Instance?.PlayWater();
-
-            Vector3 bobPos = _twigRoot.position + _twigRoot.forward * 1.4f;
-            bobPos.y = 0.15f;
-            if (_fishingBobber != null) Destroy(_fishingBobber);
-            _fishingBobber = CozyModelFactory.CreatePart("FishingBobber", worldContainer, PrimitiveType.Sphere, bobPos, Vector3.one * 0.22f, CozyModelFactory.Hex("#EF4444"), Vector3.zero, 0.01f);
-            ShowToast(isSea ? "กำลังเหวี่ยงเบ็ดตกปลาทะเล... รอสักครู่!" : "กำลังเหวี่ยงเบ็ดตกปลาน้ำจืดที่แม่น้ำ... รอสักครู่!");
-        }
-
         // ====================================================================
-        // ระบบอัปเดตเฟรมต่อเฟรม (การเดิน / คีย์บอร์ด / แอนิเมชันถือของเหนือหัว / เวลาผักโต)
+        // ลูปอัปเดตเฟรมต่อเฟรม
         // ====================================================================
         private void Update()
         {
             float dt = Mathf.Min(0.05f, Time.deltaTime);
             if (_feedCooldown > 0f) _feedCooldown -= dt;
+            if (_speedBuffTimer > 0f) _speedBuffTimer -= dt;
+            if (_civicRewardCooldown > 0f) _civicRewardCooldown -= dt;
 
             UpdateCamera3D(dt);
             HandleKeyboardShortcuts(out Vector2 kbMove, out bool spaceAction);
@@ -1154,7 +1799,7 @@ namespace CozyFarm
             UpdatePlayerMovementAndAnimation(dt, kbMove);
             UpdateCrops(dt);
             UpdatePondLife(dt);
-            UpdateAnimalsAndFishing(dt);
+            UpdateAnimalsFishingAndResources(dt);
             UpdateEnvironmentAndParticles(dt);
             UpdateActionButtonLabel();
 
@@ -1172,16 +1817,16 @@ namespace CozyFarm
             if (_twigRoot != null)
             {
                 Vector3 targetPivot = new Vector3(_twigRoot.position.x, 0.2f, _twigRoot.position.z - 0.35f);
-                _camPivot = Vector3.Lerp(_camPivot, targetPivot, Mathf.Clamp01(dt * 4.5f));
+                _camPivot = Vector3.Lerp(_camPivot, targetPivot, Mathf.Clamp01(dt * 5.0f));
             }
             _camYaw = Mathf.Lerp(_camYaw, _targetCamYaw, Mathf.Clamp01(dt * 8f));
             Quaternion rot = Quaternion.Euler(46f, _camYaw, 0f);
-            Vector3 offset = rot * new Vector3(0f, 0f, -15.2f);
+            Vector3 offset = rot * new Vector3(0f, 0f, -15.4f);
             mainCamera.transform.position = _camPivot + offset;
             mainCamera.transform.LookAt(_camPivot);
         }
 
-        private void UpdateAnimalsAndFishing(float dt)
+        private void UpdateAnimalsFishingAndResources(float dt)
         {
             foreach (RuntimeAnimal an in _animals)
             {
@@ -1198,14 +1843,32 @@ namespace CozyFarm
                 if (an.readyBadge != null && an.ready)
                     an.readyBadge.transform.localPosition = new Vector3(0f, (an.isCow ? 1.45f : 0.95f) + Mathf.Sin(Time.time * 5f) * 0.08f, 0f);
 
-                // เดินดุ๊กดิ๊กเบาๆ รอบคอก
                 an.angle += dt * (an.isCow ? 0.35f : 0.85f);
-                Vector3 offset = new Vector3(Mathf.Cos(an.angle) * 0.35f, 0f, Mathf.Sin(an.angle) * 0.25f);
+                Vector3 offset = new Vector3(Mathf.Cos(an.angle) * 0.32f, 0f, Mathf.Sin(an.angle) * 0.22f);
                 if (an.root != null)
                 {
                     an.root.localPosition = an.homePos + offset;
                     an.root.localEulerAngles = new Vector3(0f, -an.angle * Mathf.Rad2Deg, 0f);
                 }
+            }
+
+            foreach (RuntimeResourceNode node in _resourceNodes)
+            {
+                if (!node.ready)
+                {
+                    node.respawnTimer -= dt;
+                    if (node.respawnTimer <= 0f)
+                    {
+                        node.ready = true;
+                        if (node.root != null) node.root.gameObject.SetActive(true);
+                    }
+                }
+            }
+
+            foreach (RuntimePlacedDecor d in _placedDecors)
+            {
+                if (d.windmillBlades != null)
+                    d.windmillBlades.Rotate(0f, 0f, 65f * dt);
             }
 
             if (_isFishing)
@@ -1222,14 +1885,28 @@ namespace CozyFarm
                     _isFishing = false;
                     if (_fishingBobber != null) { Destroy(_fishingBobber); _fishingBobber = null; }
                     List<string> pool = _fishingSea ? CozyItemDB.SeaFishOrder : CozyItemDB.FreshFishOrder;
-                    string caughtKey = pool[UnityEngine.Random.Range(0, pool.Count)];
-                    CozyItemDef fishDef = CozyItemDB.Get(caughtKey);
-                    if (_inventory.Add(caughtKey, 1) > 0)
-                        ShowToast("กระเป๋าเต็ม! ขายของก่อนมาตกปลานะ");
+
+                    // สกิลนักตกปลา & เบ็ดเงิน/ทองเพิ่มโอกาสได้ปลาตัวท้ายๆ ที่ราคาแพง
+                    int minIdx = (_fishingRodTier >= 1 || _skills.merchantLv >= 3) ? UnityEngine.Random.Range(0, 2) : 0;
+                    string caughtKey = pool[UnityEngine.Random.Range(minIdx, pool.Count)];
+                    int fishQty = (_fishingRodTier == 2 && UnityEngine.Random.value < 0.40f) ? 2 : 1;
+
+                    if (_inventory.Add(caughtKey, fishQty) > 0)
+                    {
+                        ShowToast("กระเป๋าเต็ม! ขายปลาก่อนมาตกเพิ่มนะ");
+                    }
                     else
                     {
+                        bool bonusPearl = _fishingSea && (_fishingRodTier >= 2 || UnityEngine.Random.value < 0.16f + _skills.merchantLv * 0.02f);
+                        if (bonusPearl) _inventory.Add(CozyItemDB.MatPearl, 1);
+
+                        CozyItemDef fishDef = CozyItemDB.Get(caughtKey);
+                        int xp = (12 + (fishDef != null ? fishDef.sellPrice / 5 : 5)) * fishQty;
+                        GrantPlayerXp(xp);
                         CozySoundSynth.Instance?.PlayHarvest();
-                        ShowToast($"เย้! ตกได้ \"{fishDef?.thaiName}\" ({(_fishingSea ? "ปลาทะเล" : "ปลาน้ำจืด")}) ใส่กระเป๋าแล้ว!");
+                        ShowToast(bonusPearl
+                            ? $"สุดยอด! ตกได้ \"{fishDef?.thaiName}\" x{fishQty} แถมงมเจอ \"ไข่มุกทะเล\" (+{xp} XP)!"
+                            : $"เย้! ตกได้ \"{fishDef?.thaiName}\" x{fishQty} ({(_fishingSea ? "ปลาทะเล" : "ปลาน้ำจืด")}) (+{xp} XP)");
                         RefreshHUD();
                     }
                 }
@@ -1285,20 +1962,37 @@ namespace CozyFarm
             if (joyIn.sqrMagnitude <= 0.001f && !modalOpen)
                 joyIn = kbIn;
 
-            float speed = 4.2f;
+            float speed = _speedBuffTimer > 0f ? 5.8f : 4.35f;
             bool isMoving = false;
 
             if (joyIn.sqrMagnitude > 0.01f)
             {
                 _moveTarget = null;
+                _moveWaypoints.Clear();
                 _pendingArrivalAction = null;
+
                 Quaternion camRotY = Quaternion.Euler(0f, _camYaw, 0f);
                 Vector3 moveDir = camRotY * new Vector3(joyIn.x, 0f, joyIn.y);
 
                 Vector3 nextX = _twigRoot.position + new Vector3(moveDir.x * speed * dt, 0f, 0f);
+                if (!IsPositionBlocked(nextX))
+                {
+                    _twigRoot.position = new Vector3(Mathf.Clamp(nextX.x, -19.2f, 29.8f), 0f, _twigRoot.position.z);
+                }
+                else if (Mathf.Abs(nextX.x - 11.0f) < 1.8f && Mathf.Abs(_twigRoot.position.z) < 4.2f)
+                {
+                    // ระบบช่วยสไลด์เข้าปากสะพานอัตโนมัติเวลาดันจอยเฉียงใกล้สะพาน
+                    float slideZ = Mathf.MoveTowards(_twigRoot.position.z, 0f, speed * dt);
+                    _twigRoot.position = new Vector3(_twigRoot.position.x, 0f, slideZ);
+                }
+
                 Vector3 nextZ = _twigRoot.position + new Vector3(0f, 0f, moveDir.z * speed * dt);
-                if (!IsPositionBlocked(nextX)) _twigRoot.position = new Vector3(Mathf.Clamp(nextX.x, -8.3f, 8.3f), 0f, _twigRoot.position.z);
-                if (!IsPositionBlocked(nextZ)) _twigRoot.position = new Vector3(_twigRoot.position.x, 0f, Mathf.Clamp(nextZ.z, -6.1f, 3.6f));
+                if (!IsPositionBlocked(nextZ))
+                    _twigRoot.position = new Vector3(_twigRoot.position.x, 0f, Mathf.Clamp(nextZ.z, -11.9f, 5.5f));
+
+                // ยกความสูงเท้าเล็กน้อยเมื่อเดินอยู่บนพื้นไม้ของสะพานหรือในบ้าน
+                float floorY = IsOnAnyBridge(_twigRoot.position) ? 0.18f : 0f;
+                _twigRoot.position = new Vector3(_twigRoot.position.x, floorY, _twigRoot.position.z);
 
                 if (moveDir.sqrMagnitude > 0.001f)
                     _twigRoot.rotation = Quaternion.Slerp(_twigRoot.rotation, Quaternion.LookRotation(moveDir.normalized), dt * 14f);
@@ -1308,28 +2002,47 @@ namespace CozyFarm
             }
             else if (!modalOpen && _moveTarget.HasValue)
             {
-                Vector3 diff = _moveTarget.Value - _twigRoot.position;
-                diff.y = 0f;
+                Vector3 target = _moveTarget.Value;
+                Vector3 diff = new Vector3(target.x - _twigRoot.position.x, 0f, target.z - _twigRoot.position.z);
                 float dist = diff.magnitude;
-                if (dist < 0.2f)
+                if (dist < 0.24f)
                 {
-                    _moveTarget = null;
-                    Action act = _pendingArrivalAction;
-                    _pendingArrivalAction = null;
-                    act?.Invoke();
+                    if (_moveWaypoints.Count > 0)
+                    {
+                        _moveTarget = _moveWaypoints.Dequeue();
+                    }
+                    else
+                    {
+                        _moveTarget = null;
+                        Action act = _pendingArrivalAction;
+                        _pendingArrivalAction = null;
+                        act?.Invoke();
+                    }
                 }
                 else
                 {
                     Vector3 dir = diff / dist;
                     Vector3 candidate = _twigRoot.position + dir * (speed * dt);
                     if (!IsPositionBlocked(candidate))
-                        _twigRoot.position = candidate;
+                    {
+                        float floorY = IsOnAnyBridge(candidate) ? 0.18f : 0f;
+                        _twigRoot.position = new Vector3(candidate.x, floorY, candidate.z);
+                    }
                     else
                     {
-                        _moveTarget = null;
-                        Action act = _pendingArrivalAction;
-                        _pendingArrivalAction = null;
-                        if (dist < 2.2f) act?.Invoke();
+                        // หากติดขอบสิ่งกีดขวาง ให้ลองเลื่อนแยกแกน X / Z ก่อนหยุด
+                        Vector3 tryX = new Vector3(candidate.x, _twigRoot.position.y, _twigRoot.position.z);
+                        Vector3 tryZ = new Vector3(_twigRoot.position.x, _twigRoot.position.y, candidate.z);
+                        if (!IsPositionBlocked(tryX) && Mathf.Abs(dir.x) > 0.15f) _twigRoot.position = tryX;
+                        else if (!IsPositionBlocked(tryZ) && Mathf.Abs(dir.z) > 0.15f) _twigRoot.position = tryZ;
+                        else
+                        {
+                            _moveWaypoints.Clear();
+                            _moveTarget = null;
+                            Action act = _pendingArrivalAction;
+                            _pendingArrivalAction = null;
+                            if (dist < 2.5f) act?.Invoke();
+                        }
                     }
                     _twigRoot.rotation = Quaternion.Slerp(_twigRoot.rotation, Quaternion.LookRotation(dir), dt * 14f);
                     _walkPhase += dt * 14f;
@@ -1341,7 +2054,6 @@ namespace CozyFarm
                 _walkPhase = Mathf.Lerp(_walkPhase, 0f, dt * 8f);
             }
 
-            // เด้งดึ๋ง Squash & Stretch
             _twigSpring += _twigSpringVel * dt;
             _twigSpringVel -= _twigSpring * 40f * dt;
             _twigSpringVel *= Mathf.Pow(0.08f, dt);
@@ -1355,7 +2067,6 @@ namespace CozyFarm
                 _twigVisual.localScale = new Vector3(sxz, sy, sxz);
             }
 
-            // แอนิเมชันชูสองแขนประคองไอเท็มไว้เหนือหัวแบบน่ารักๆ เมื่อเลือกของใน Hotbar!
             bool holdingItem = _heldItem3DObj != null;
             _armRaiseBlend = Mathf.MoveTowards(_armRaiseBlend, holdingItem ? 1f : 0f, dt * 7.5f);
 
@@ -1373,7 +2084,6 @@ namespace CozyFarm
             if (_twigFootL != null) _twigFootL.localPosition = new Vector3(-0.15f, 0.14f + Mathf.Max(0f, Mathf.Sin(_walkPhase) * 0.08f), Mathf.Sin(_walkPhase) * 0.10f);
             if (_twigFootR != null) _twigFootR.localPosition = new Vector3(0.15f, 0.14f + Mathf.Max(0f, -Mathf.Sin(_walkPhase) * 0.08f), -Mathf.Sin(_walkPhase) * 0.10f);
 
-            // สปริงเด้ง + ลอยหมุนเบาๆ ของไอเท็มที่ถือโชว์เหนือหัว
             if (_heldItem3DObj != null && _twigHeldSocket != null)
             {
                 _holdPopScale += _holdPopVel * dt;
@@ -1543,19 +2253,45 @@ namespace CozyFarm
             }
         }
 
+        private static bool IsOnAnyBridge(Vector3 pos)
+        {
+            if (pos.x >= 9.3f && pos.x <= 12.7f)
+            {
+                if (pos.z >= -1.72f && pos.z <= 1.72f) return true;   // สะพานหลักหมู่บ้าน
+                if (pos.z >= -9.15f && pos.z <= -7.15f) return true;  // สะพานไม้ริมหาด
+            }
+            return false;
+        }
+
+        private static bool IsOnSeaPier(Vector3 pos)
+        {
+            return pos.x >= 10.0f && pos.x <= 12.0f && pos.z >= -12.1f && pos.z <= -9.5f;
+        }
+
         private bool IsPositionBlocked(Vector3 pos)
         {
-            Vector2 pondNorm = new Vector2((pos.x - _pondCenter.x) / (PondRx * 0.94f), (pos.z - _pondCenter.z) / (PondRz * 0.94f));
-            if (pondNorm.magnitude < 1f) return true;
-            if (pos.x > 2.45f && pos.x < 6.6f && pos.z > 1.85f && pos.z < 4.5f) return true;
-            if (pos.z > 3.65f) return true;
+            // สะพานไม้และท่าเรือเดินผ่านได้ 100%!
+            if (IsOnAnyBridge(pos) || IsOnSeaPier(pos)) return false;
 
-            // แม่น้ำ (x: 9.8..12.2) เดินข้ามได้เฉพาะบนสะพานไม้ (z: -1.1..1.1)
-            if (pos.x > 9.8f && pos.x < 12.2f && (pos.z < -1.1f || pos.z > 1.1f) && pos.z > -7.2f)
+            // บ่อน้ำเป็ดน้อย
+            Vector2 pondNorm = new Vector2((pos.x - _pondCenter.x) / (PondRx * 0.92f), (pos.z - _pondCenter.z) / (PondRz * 0.92f));
+            if (pondNorm.magnitude < 1f) return true;
+
+            // ตัวตึกร้านอาหาร Text Restaurant
+            if (pos.x > 2.55f && pos.x < 6.55f && pos.z > 1.95f && pos.z < 4.45f) return true;
+
+            // ผนังด้านหลังของบ้านเรา (แต่เดินเข้าพื้นไม้ในห้องบ้าน z: 1.7..5.3 ได้อิสระ!)
+            if (pos.x > -15.8f && pos.x < -9.8f && pos.z > 5.35f) return true;
+
+            // กำแพงภูเขาหินด้านบนสุด
+            if (pos.z > 5.65f) return true;
+
+            // แม่น้ำน้ำจืด (x: 9.75..12.25) — ถ้าไม่ได้อยู่บนสะพานจะเดินลุยน้ำไม่ได้
+            if (pos.x > 9.75f && pos.x < 12.25f && pos.z > -9.8f)
                 return true;
 
-            // ทะเล (z < -10.0) เดินลงไปได้เฉพาะบนท่าเรือไม้ (x: 10.1..11.9)
-            if (pos.z < -10.0f && (pos.x < 10.1f || pos.x > 11.9f))
+            // น้ำทะเลลึก (z < -9.95) — ถ้าไม่ได้อยู่บนท่าเรือไม้
+            if (pos.z < -9.95f)
                 return true;
 
             return false;
@@ -1566,9 +2302,25 @@ namespace CozyFarm
             Text label = _ui != null ? _ui.actionBtnText : actionBtnText;
             if (label == null || _twigRoot == null) return;
 
-            float dPond = Vector3.Distance(_twigRoot.position, _pierPos);
-            float dRest = Vector3.Distance(_twigRoot.position, _restaurantDoorPos);
+            foreach (RuntimeNPC npc in _npcs)
+            {
+                if (Vector3.Distance(_twigRoot.position, npc.pos) < 2.35f)
+                {
+                    label.text = "พูดคุย";
+                    return;
+                }
+            }
 
+            foreach (RuntimeAnimal an in _animals)
+            {
+                if (Vector3.Distance(_twigRoot.position, an.root.position) < 2.15f)
+                {
+                    label.text = an.ready ? (an.isCow ? "รีดนมวัว!" : "เก็บไข่ไก่!") : "ดูแลสัตว์";
+                    return;
+                }
+            }
+
+            float dPond = Vector3.Distance(_twigRoot.position, _pierPos);
             RuntimePlot nearestPlot = null;
             float bestPlotD = 1.95f;
             foreach (RuntimePlot pl in _plots)
@@ -1577,9 +2329,7 @@ namespace CozyFarm
                 if (d < bestPlotD) { bestPlotD = d; nearestPlot = pl; }
             }
 
-            if (dRest < bestPlotD && dRest < dPond && dRest < 2.15f)
-                label.text = "เข้าร้านค้า";
-            else if (dPond < bestPlotD && dPond < 2.15f)
+            if (dPond < bestPlotD && dPond < 2.15f)
                 label.text = _pondEggReady ? "เก็บไข่เป็ด" : $"ไข่ {CozyItemDB.FormatTime(_eggRespawnTimer)}";
             else if (nearestPlot != null)
             {
@@ -1589,20 +2339,29 @@ namespace CozyFarm
                 else label.text = CozyItemDB.FormatTime(GetPlotRemainingSeconds(nearestPlot));
             }
             else
-                label.text = "ไปแปลงผัก";
+            {
+                CozyItemStack held = _inventory.Get(_selectedHotbarSlot);
+                if (held != null && CozyItemDB.IsFishingRod(held.key) && (_twigRoot.position.z < -8.6f || Mathf.Abs(_twigRoot.position.x - 11.0f) < 3.0f))
+                    label.text = "ตกปลา!";
+                else
+                    label.text = "ทำฟาร์ม";
+            }
         }
 
         private void RefreshHUD()
         {
-            if (_ui != null && _ui.coinText != null)
-                _ui.coinText.text = _coins.ToString("N0");
-
-            if (_ui != null && _ui.quickShopText != null)
+            if (_ui != null)
             {
-                int sellCount = CountSellableProduce(out int val);
-                _ui.quickShopText.text = sellCount > 0 ? $"ขายผัก (+{val})" : "ร้านค้าเมล็ด";
+                if (_ui.coinText != null) _ui.coinText.text = _coins.ToString("N0");
+                if (_ui.beautyHudText != null) _ui.beautyHudText.text = $"บ้านสวย +{HomeBeautyScore}";
+
+                int nextXp = CozySkillProgression.XpForNextLevel(_skills.level);
+                if (_ui.levelXpText != null) _ui.levelXpText.text = $"Lv.{_skills.level} ({_skills.xp} / {nextXp} XP)";
+                if (_ui.xpFillImage != null) _ui.xpFillImage.fillAmount = Mathf.Clamp01((float)_skills.xp / Mathf.Max(1, nextXp));
+                if (_ui.skillBadgeText != null) _ui.skillBadgeText.text = _skills.skillPoints > 0 ? $"+{_skills.skillPoints}" : "";
+
+                _ui.RefreshAllSlots();
             }
-            _ui?.RefreshAllSlots();
         }
 
         public void ShowToast(string msg)
@@ -1612,7 +2371,7 @@ namespace CozyFarm
         }
 
         // ====================================================================
-        // ระบบบันทึกและโหลดข้อมูลออฟไลน์ (คำนวณเวลาผักโต 2-10 นาที & เวลาออกไข่เป็ดย้อนหลัง)
+        // ระบบเซฟและโหลดข้อมูลออฟไลน์ครบวงจร (v3)
         // ====================================================================
         private void SaveOfflineProgress()
         {
@@ -1622,15 +2381,38 @@ namespace CozyFarm
                 selectedHotbarSlot = _selectedHotbarSlot,
                 pondEggReady = _pondEggReady,
                 eggRemainingSeconds = _eggRespawnTimer,
+                skills = _skills,
+                chickenCount = ChickenCount,
+                cowCount = CowCount,
+                houseWallTheme = _houseWallTheme,
+                houseRoofTheme = _houseRoofTheme,
+                unlockedFashions = new List<string>(_unlockedFashions),
+                schoolQuestStep = _schoolQuestStep,
+                policeBountyStep = _policeBountyStep,
+                chefSpecialKey = _chefSpecialKey,
                 appearance = _appearance != null ? _appearance.Clone() : new CozyAppearance(),
                 inventorySlots = _inventory.ToList()
             };
+
+            foreach (RuntimeAnimal an in _animals)
+            {
+                if (an.isCow) data.cowTimers.Add(an.ready ? 0f : an.timer);
+                else data.chickenTimers.Add(an.ready ? 0f : an.timer);
+            }
+
+            foreach (RuntimePlacedDecor d in _placedDecors)
+            {
+                data.placedDecors.Add(new SavedPlacedDecor { itemKey = d.itemKey, x = d.pos.x, z = d.pos.z, rotY = d.rotY });
+            }
 
             foreach (RuntimePlot pl in _plots)
             {
                 data.plots.Add(new SavedPlotData
                 {
                     id = pl.id,
+                    x = pl.worldPos.x,
+                    z = pl.worldPos.z,
+                    isCustomDug = pl.isCustomDug,
                     cropKey = pl.cropKey,
                     growth = pl.growth,
                     watered = pl.watered
@@ -1648,42 +2430,88 @@ namespace CozyFarm
             _coins = Mathf.Max(0, data.coins);
             _selectedHotbarSlot = Mathf.Clamp(data.selectedHotbarSlot, 0, CozyInventory.HotbarSize - 1);
             if (data.appearance != null) _appearance = data.appearance;
+            if (data.skills != null && data.skills.level >= 1) _skills = data.skills;
+
+            _houseWallTheme = data.houseWallTheme;
+            _houseRoofTheme = data.houseRoofTheme;
+            _schoolQuestStep = data.schoolQuestStep;
+            _policeBountyStep = data.policeBountyStep;
+            if (!string.IsNullOrEmpty(data.chefSpecialKey)) _chefSpecialKey = data.chefSpecialKey;
+
+            _unlockedFashions.Clear();
+            if (data.unlockedFashions != null)
+                foreach (string fk in data.unlockedFashions) _unlockedFashions.Add(fk);
 
             if (data.inventorySlots != null && data.inventorySlots.Count > 0)
             {
                 _inventory.FromList(data.inventorySlots);
-                // อัปเกรดเผื่อไม่มีบัวรดน้ำในกระเป๋าเลย
-                if (_inventory.CountOf(CozyItemDB.WateringCan) == 0)
-                    _inventory.Add(CozyItemDB.WateringCan, 1);
-            }
-            else if (data.basket != null && data.basket.Count > 0)
-            {
-                // โอนผลผลิตจากเซฟเวอร์ชันเก่าเข้าเหรียญอัตโนมัติ
-                foreach (SavedBasketItem item in data.basket) _coins += item.sellPrice;
+                EnsurePlayerHasCoreTools();
             }
 
             long nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             float elapsedOffline = data.lastSavedUnixSeconds > 0 ? Mathf.Max(0f, nowSec - data.lastSavedUnixSeconds) : 0f;
+
+            // โหลดจำนวนไก่และวัว + คำนวณเวลาออกไข่/นมย้อนหลัง
+            int targetChicks = Mathf.Clamp(data.chickenCount > 0 ? data.chickenCount : 2, 2, 12);
+            int targetCows = Mathf.Clamp(data.cowCount > 0 ? data.cowCount : 1, 1, 10);
+            SyncAnimalPopulation(targetChicks, targetCows);
+
+            int cIdx = 0, wIdx = 0;
+            foreach (RuntimeAnimal an in _animals)
+            {
+                List<float> list = an.isCow ? data.cowTimers : data.chickenTimers;
+                int idx = an.isCow ? wIdx++ : cIdx++;
+                if (list != null && idx < list.Count)
+                {
+                    float rem = Mathf.Max(0f, list[idx] - elapsedOffline);
+                    an.timer = rem;
+                    an.ready = rem <= 0.01f;
+                    if (an.readyBadge != null) an.readyBadge.SetActive(an.ready);
+                }
+            }
+
+            // โหลดเฟอร์นิเจอร์แต่งบ้านที่วางไว้
+            if (data.saveVersion >= 3 && data.placedDecors != null)
+            {
+                foreach (RuntimePlacedDecor old in _placedDecors)
+                    if (old.visual != null) Destroy(old.visual);
+                _placedDecors.Clear();
+
+                foreach (SavedPlacedDecor sd in data.placedDecors)
+                {
+                    if (CozyItemDB.Get(sd.itemKey) == null) continue;
+                    bool inside = Mathf.Abs(sd.x - _playerHousePos.x) < 2.55f && sd.z > _playerHousePos.z - 1.75f && sd.z < _playerHousePos.z + 1.75f;
+                    PlaceDecorObject(sd.itemKey, new Vector3(sd.x, inside ? 0.12f : 0.02f, sd.z), sd.rotY);
+                }
+            }
 
             _pondEggReady = data.pondEggReady;
             _eggRespawnTimer = data.eggRemainingSeconds > 0f ? data.eggRemainingSeconds : (_pondEggReady ? 0f : CozyItemDB.DuckEggSeconds);
             if (!_pondEggReady)
             {
                 _eggRespawnTimer -= elapsedOffline;
-                if (_eggRespawnTimer <= 0f)
-                {
-                    _eggRespawnTimer = 0f;
-                    _pondEggReady = true;
-                }
+                if (_eggRespawnTimer <= 0f) { _eggRespawnTimer = 0f; _pondEggReady = true; }
             }
             if (_goldenEggObj != null) _goldenEggObj.gameObject.SetActive(_pondEggReady);
 
-            if (data.plots != null && data.plots.Count == _plots.Count)
+            // โหลดแปลงผักเริ่มต้น 24 แปลง + แปลงที่ผู้เล่นใช้จอบขุดเพิ่มเอง
+            if (data.plots != null)
             {
-                for (int i = 0; i < _plots.Count; i++)
+                for (int i = 0; i < data.plots.Count; i++)
                 {
                     SavedPlotData sp = data.plots[i];
-                    RuntimePlot rp = _plots[i];
+                    RuntimePlot rp;
+                    if (i < 24 && i < _plots.Count)
+                    {
+                        rp = _plots[i];
+                    }
+                    else if (sp.isCustomDug)
+                    {
+                        rp = CreateSoilPlotObject(_plots.Count, new Vector3(sp.x, 0.16f, sp.z), true);
+                        _plots.Add(rp);
+                    }
+                    else continue;
+
                     float g = sp.growth;
                     if (!string.IsNullOrEmpty(sp.cropKey))
                     {
@@ -1693,15 +2521,26 @@ namespace CozyFarm
                             float speedMul = sp.watered ? 1.0f : CozyItemDB.UnwateredSpeed;
                             g = Mathf.Min(1f, g + (speedMul / def.growSeconds) * elapsedOffline);
                         }
-                        else
-                        {
-                            sp.cropKey = null;
-                            g = 0f;
-                        }
+                        else { sp.cropKey = null; g = 0f; }
                     }
                     SetPlotCrop(rp, sp.cropKey, g, sp.watered);
                 }
             }
+        }
+
+        private void EnsurePlayerHasCoreTools()
+        {
+            bool hasCan = false, hasHoe = false, hasRod = false;
+            foreach (CozyItemStack s in _inventory.slots)
+            {
+                if (s.IsEmpty) continue;
+                if (CozyItemDB.IsWateringCan(s.key)) hasCan = true;
+                if (CozyItemDB.IsHoe(s.key)) hasHoe = true;
+                if (CozyItemDB.IsFishingRod(s.key)) hasRod = true;
+            }
+            if (!hasCan) _inventory.Add(CozyItemDB.WateringCan, 1);
+            if (!hasHoe) _inventory.Add(CozyItemDB.Hoe, 1);
+            if (!hasRod) _inventory.Add(CozyItemDB.FishingRod, 1);
         }
 
         private void OnApplicationPause(bool pauseStatus)
