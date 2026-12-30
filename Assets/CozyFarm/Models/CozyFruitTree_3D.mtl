@@ -1,0 +1,25 @@
+newmtl Trunk
+Kd 0.4902 0.3216 0.2000
+Ks 0.1 0.1 0.1
+Ns 16
+
+newmtl Leaf1
+Kd 0.3020 0.5882 0.2824
+Ks 0.1 0.1 0.1
+Ns 16
+
+newmtl Leaf2
+Kd 0.2549 0.5098 0.2392
+Ks 0.1 0.1 0.1
+Ns 16
+
+newmtl Leaf3
+Kd 0.4078 0.7216 0.3843
+Ks 0.1 0.1 0.1
+Ns 16
+
+newmtl Pear
+Kd 0.9412 0.7843 0.3569
+Ks 0.1 0.1 0.1
+Ns 16
+
