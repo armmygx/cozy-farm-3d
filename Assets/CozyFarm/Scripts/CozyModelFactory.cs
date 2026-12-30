@@ -372,8 +372,8 @@ namespace CozyFarm
             CreatePart("EarR", visualRoot, PrimitiveType.Sphere, new Vector3(0.34f, 0.98f, 0f), new Vector3(0.13f, 0.15f, 0.11f), skinShade, Vector3.zero, 0.012f);
             CreatePart("Nose", visualRoot, PrimitiveType.Sphere, new Vector3(0f, 0.95f, 0.32f), new Vector3(0.07f, 0.06f, 0.07f), skinShade, Vector3.zero, 0.006f);
 
-            // --- หน้าตา 10 แบบ + สีตา 10 สี + ขนตาสำหรับตัวละครผู้หญิง ---
-            BuildFaceExpression(visualRoot, faceIdx, eyeCol, isFemale);
+            // --- หน้าตา 10 แบบ + สีตา 10 สี + คิ้ว + ตาขาว + ขนตา ---
+            BuildFaceExpression(visualRoot, faceIdx, eyeCol, hairCol, isFemale);
 
             // --- ทรงผมตามเพศ + สีผม 10 สี ---
             CreatePart("HairBack", visualRoot, PrimitiveType.Sphere, new Vector3(0f, 1.03f, -0.08f), new Vector3(0.69f, 0.58f, 0.58f), hairCol, Vector3.zero, 0.015f);
