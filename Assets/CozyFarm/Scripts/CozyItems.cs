@@ -27,11 +27,19 @@ namespace CozyFarm
     public static class CozyItemDB
     {
         public const string WateringCan = "can";
+        public const string Hoe = "hoe";
+        public const string FishingRod = "rod";
         public const string DuckEgg = "egg";
+        public const string ChickenEgg = "chicken_egg";
+        public const string Milk = "milk";
         public const float DuckEggSeconds = 150f;     // ไข่เป็ดออกทุก 2 นาทีครึ่ง
+        public const float ChickenEggSeconds = 120f;  // ไข่ไก่ออกทุก 2 นาที
+        public const float MilkSeconds = 180f;        // นมวัวออกทุก 3 นาที
         public const float UnwateredSpeed = 0.5f;     // ไม่รดน้ำ = โตช้าลงครึ่งหนึ่ง
 
         public static readonly List<string> CropOrder = new List<string> { "herb", "carrot", "corn", "tomato", "pumpkin", "strawberry" };
+        public static readonly List<string> FreshFishOrder = new List<string> { "tilapia", "catfish", "carp", "snakehead" };
+        public static readonly List<string> SeaFishOrder = new List<string> { "mackerel", "seabass", "squid", "clownfish" };
 
         private static Dictionary<string, CozyItemDef> _items;
 
@@ -48,6 +56,8 @@ namespace CozyFarm
         {
             _items = new Dictionary<string, CozyItemDef>();
             Add(new CozyItemDef { key = WateringCan, thaiName = "บัวรดน้ำ", kind = CozyItemKind.Tool, maxStack = 1, desc = "รดน้ำแปลงผักให้โตเต็มสปีด" });
+            Add(new CozyItemDef { key = Hoe, thaiName = "จอบขุดดิน", kind = CozyItemKind.Tool, maxStack = 1, desc = "ใช้ขุดแปลงผักใหม่บนพื้นหญ้าฟาร์ม" });
+            Add(new CozyItemDef { key = FishingRod, thaiName = "เบ็ดตกปลา", kind = CozyItemKind.Tool, maxStack = 1, desc = "ใช้ตกปลาน้ำจืดที่แม่น้ำ และปลาทะเลที่ชายหาด" });
 
             //       key           ชื่อ              ราคาเมล็ด  ราคาขาย  เวลาโต(วินาที)
             AddCrop("herb",       "ผักกาดหอม",      2,   12,  120f);   // 2 นาที
@@ -57,7 +67,22 @@ namespace CozyFarm
             AddCrop("pumpkin",    "ฟักทอง",         20,  75,  420f);   // 7 นาที
             AddCrop("strawberry", "สตรอว์เบอร์รี",  30,  110, 600f);   // 10 นาที
 
+            // ผลผลิตจากสัตว์
             Add(new CozyItemDef { key = DuckEgg, thaiName = "ไข่เป็ดทองคำ", kind = CozyItemKind.Produce, sellPrice = 35, desc = "เป็ดน้อยออกไข่ทุก 2 นาทีครึ่ง" });
+            Add(new CozyItemDef { key = ChickenEgg, thaiName = "ไข่ไก่สด", kind = CozyItemKind.Produce, sellPrice = 25, desc = "แม่ไก่ฟาร์มออกไข่ทุก 2 นาที" });
+            Add(new CozyItemDef { key = Milk, thaiName = "นมวัวอุ่นๆ", kind = CozyItemKind.Produce, sellPrice = 48, desc = "แม่วัวใจดีให้นมสดทุก 3 นาที" });
+
+            // ปลาน้ำจืด (แม่น้ำ)
+            Add(new CozyItemDef { key = "tilapia", thaiName = "ปลานิล", kind = CozyItemKind.Produce, sellPrice = 24, desc = "ปลาน้ำจืดจากแม่น้ำ ขายได้ 24 เหรียญ" });
+            Add(new CozyItemDef { key = "catfish", thaiName = "ปลาดุก", kind = CozyItemKind.Produce, sellPrice = 30, desc = "ปลาน้ำจืดจากแม่น้ำ ขายได้ 30 เหรียญ" });
+            Add(new CozyItemDef { key = "carp", thaiName = "ปลาคาร์ป", kind = CozyItemKind.Produce, sellPrice = 45, desc = "ปลาน้ำจืดสีสวย ขายได้ 45 เหรียญ" });
+            Add(new CozyItemDef { key = "snakehead", thaiName = "ปลาช่อน", kind = CozyItemKind.Produce, sellPrice = 55, desc = "ปลาน้ำจืดตัวโต ขายได้ 55 เหรียญ" });
+
+            // ปลาทะเล (ชายหาด/ทะเล)
+            Add(new CozyItemDef { key = "mackerel", thaiName = "ปลาทู", kind = CozyItemKind.Produce, sellPrice = 32, desc = "ปลาทะเลสดใหม่ ขายได้ 32 เหรียญ" });
+            Add(new CozyItemDef { key = "seabass", thaiName = "ปลากะพง", kind = CozyItemKind.Produce, sellPrice = 50, desc = "ปลาทะเลเนื้อแน่น ขายได้ 50 เหรียญ" });
+            Add(new CozyItemDef { key = "squid", thaiName = "ปลาหมึก", kind = CozyItemKind.Produce, sellPrice = 65, desc = "ปลาหมึกทะเล ขายได้ 65 เหรียญ" });
+            Add(new CozyItemDef { key = "clownfish", thaiName = "ปลาการ์ตูน", kind = CozyItemKind.Produce, sellPrice = 85, desc = "ปลาทะเลหายาก ขายได้ 85 เหรียญ" });
         }
 
         private static void AddCrop(string key, string name, int seedCost, int sell, float seconds)

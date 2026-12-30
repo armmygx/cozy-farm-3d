@@ -129,6 +129,10 @@ namespace CozyFarm
         private Text _shopSellSummaryText;
         private Button _shopSellAllBtn;
 
+        private GameObject _fishermanModal;
+        private Text _fishermanSellText;
+        private Button _fishermanSellBtn;
+
         // ไอคอนลอยตามนิ้วเวลาลากไอเท็ม
         private RectTransform _dragGhostRect;
         private Image _dragGhostIcon;
@@ -139,7 +143,8 @@ namespace CozyFarm
             (_bagModal != null && _bagModal.activeSelf) ||
             (_settingsModal != null && _settingsModal.activeSelf) ||
             (_wardrobeModal != null && _wardrobeModal.activeSelf) ||
-            (_shopModal != null && _shopModal.activeSelf);
+            (_shopModal != null && _shopModal.activeSelf) ||
+            (_fishermanModal != null && _fishermanModal.activeSelf);
 
         public void Initialize(CozyFarmGame game, CozyInventory inventory, Canvas canvas)
         {
@@ -308,6 +313,7 @@ namespace CozyFarm
             BuildSettingsModal();
             BuildWardrobeModal();
             BuildShopModal();
+            BuildFishermanModal();
         }
 
         private void BuildBagModal()
@@ -679,6 +685,14 @@ namespace CozyFarm
             CozySoundSynth.Instance?.PlayPop();
         }
 
+        public void OpenFishermanModal()
+        {
+            CloseAllModals();
+            if (_fishermanModal != null) _fishermanModal.SetActive(true);
+            RefreshFishermanSummary();
+            CozySoundSynth.Instance?.PlayPop();
+        }
+
         public void CloseAllModals()
         {
             if (_bagModal != null) _bagModal.SetActive(false);
@@ -686,8 +700,59 @@ namespace CozyFarm
             if (_wardrobeModal != null) _wardrobeModal.SetActive(false);
             if (_previewRigRoot != null) _previewRigRoot.SetActive(false);
             if (_shopModal != null) _shopModal.SetActive(false);
+            if (_fishermanModal != null) _fishermanModal.SetActive(false);
             _tapPickedSlot = -1;
             EndSlotDrag();
+        }
+
+        private void BuildFishermanModal()
+        {
+            _fishermanModal = CreateModalBackdrop("FishermanModal_Overlay", out RectTransform card, new Vector2(820f, 520f), Vector2.zero, CloseAllModals);
+            CreateText("FishTitle", card, "ลุงชาวประมง — รับซื้อปลา & แลกไอเทมหายาก", 26, TextAnchor.MiddleLeft, new Vector2(-50f, 214f), new Vector2(620f, 48f), Hex("#4A2E19"));
+            CreateCloseButton(card, new Vector2(366f, 214f), CloseAllModals);
+
+            GameObject sellCard = CreateCozyCard("FishSellBox", card, new Vector2(0.5f, 0.5f), new Vector2(0f, 128f), new Vector2(740f, 80f), Hex("#E0F2FE"), Hex("#0284C7"), 14);
+            _fishermanSellText = CreateText("FishSellTxt", sellCard.transform, "ปลาและผลผลิตในกระเป๋า: 0 ชิ้น", 21, TextAnchor.MiddleLeft, new Vector2(-110f, 0f), new Vector2(460f, 60f), Hex("#0C4A6E"));
+            _fishermanSellBtn = CreateCozyButton("FishSellBtn", sellCard.transform, "ขายทั้งหมด!", new Vector2(238f, 0f), new Vector2(215f, 54f), Hex("#0284C7"), Hex("#0369A1"), Color.white, 21);
+            _fishermanSellBtn.onClick.AddListener(() =>
+            {
+                _game.SellAllProduceFromInventory();
+                RefreshFishermanSummary();
+            });
+
+            CreateText("TradeSub", card, "แลกปลากับไอเทมพิเศษ:", 21, TextAnchor.MiddleLeft, new Vector2(-180f, 56f), new Vector2(380f, 36f), Hex("#5C3A20"));
+
+            // 3 รายการแลกไอเทมกับชาวประมง
+            AddTradeRow(card, 0f, "แลกเมล็ดฟักทอง x2", "ใช้ ปลานิล x2", "tilapia", 2, "seed_pumpkin", 2);
+            AddTradeRow(card, -82f, "แลกเมล็ดสตรอว์เบอร์รี x2", "ใช้ ปลาทู x2", "mackerel", 2, "seed_strawberry", 2);
+            AddTradeRow(card, -164f, "แลกเมล็ดสตรอว์เบอร์รี x5", "ใช้ ปลาการ์ตูน x1", "clownfish", 1, "seed_strawberry", 5);
+
+            _fishermanModal.SetActive(false);
+        }
+
+        private void AddTradeRow(RectTransform card, float y, string rewardTitle, string costLabel, string fishKey, int fishCost, string rewardKey, int rewardCount)
+        {
+            GameObject row = CreateCozyCard("Trade_" + fishKey + "_" + rewardKey, card, new Vector2(0.5f, 0.5f), new Vector2(0f, y), new Vector2(740f, 68f), Hex("#FFF9ED"), Hex("#B8926A"), 12);
+            CreateIcon("FishIcon", row.transform, CozyIconFactory.GetItemIcon(fishKey), new Vector2(-318f, 0f), new Vector2(48f, 48f));
+            CreateText("CostTxt", row.transform, costLabel, 20, TextAnchor.MiddleLeft, new Vector2(-150f, 0f), new Vector2(240f, 44f), Hex("#4A2E19"));
+            CreateIcon("RewardIcon", row.transform, CozyIconFactory.GetItemIcon(rewardKey), new Vector2(18f, 0f), new Vector2(48f, 48f));
+            CreateText("RewardTxt", row.transform, rewardTitle, 20, TextAnchor.MiddleLeft, new Vector2(148f, 0f), new Vector2(220f, 44f), Hex("#15803D"));
+            Button btn = CreateCozyButton("TradeBtn", row.transform, "แลกเลย", new Vector2(292f, 0f), new Vector2(124f, 46f), Hex("#F59E0B"), Hex("#78350F"), Color.white, 19);
+            btn.onClick.AddListener(() =>
+            {
+                _game.TradeFishForItem(fishKey, fishCost, rewardKey, rewardCount);
+                RefreshFishermanSummary();
+            });
+        }
+
+        public void RefreshFishermanSummary()
+        {
+            if (_fishermanSellText == null || _game == null) return;
+            int count = _game.CountSellableProduce(out int totalCoins);
+            _fishermanSellText.text = count > 0
+                ? $"ของพร้อมขายในกระเป๋า: {count} ชิ้น (+{totalCoins} เหรียญ)"
+                : "ยังไม่มีปลาหรือผลผลิตในกระเป๋าเลยจ้า";
+            if (_fishermanSellBtn != null) _fishermanSellBtn.interactable = count > 0;
         }
 
         public void HandleSlotClick(int slotIndex)

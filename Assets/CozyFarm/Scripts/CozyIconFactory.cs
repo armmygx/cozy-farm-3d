@@ -341,6 +341,25 @@ namespace CozyFarm
                 DrawRoundRect(t, 31, 33, 9f, 3.2f, 1.5f, Hex("#93C5FD"));
                 DrawCircle(t, 26, 27, 2.6f, Hex("#BFDBFE"));
             }
+            else if (itemKey == CozyItemDB.Hoe)
+            {
+                // จอบขุดดินด้ามไม้หัวเหล็ก
+                DrawSegment(t, 14, 14, 46, 46, 4.2f, outline);
+                DrawSegment(t, 14, 14, 46, 46, 2.5f, Hex("#B47B46"));
+                DrawSegment(t, 38, 50, 52, 34, 5.2f, outline);
+                DrawSegment(t, 38, 50, 52, 34, 3.4f, Hex("#94A3B8"));
+                DrawCircle(t, 44, 44, 3.5f, Hex("#E2E8F0"));
+            }
+            else if (itemKey == CozyItemDB.FishingRod)
+            {
+                // เบ็ดตกปลา + สายเอ็น + ทุ่นสีแดงขาว
+                DrawSegment(t, 14, 14, 46, 50, 3.6f, outline);
+                DrawSegment(t, 14, 14, 46, 50, 2.0f, Hex("#D97706"));
+                DrawSegment(t, 46, 50, 48, 26, 1.2f, Hex("#E2E8F0"));
+                DrawCircle(t, 48, 23, 5.2f, outline);
+                DrawCircle(t, 48, 24, 3.5f, Hex("#EF4444"));
+                DrawCircle(t, 48, 21, 3.0f, Color.white);
+            }
             else if (itemKey.StartsWith("seed_"))
             {
                 // ซองเมล็ดพันธุ์กระดาษคราฟต์ + รูปผักจิ๋วหน้าซอง
@@ -351,12 +370,39 @@ namespace CozyFarm
                 DrawCircle(t, 32, 28, 11.2f, Hex("#FFF9ED"));
                 DrawCropMotif(t, crop, 32f, 27.5f, 0.56f);
             }
-            else if (itemKey == CozyItemDB.DuckEgg)
+            else if (itemKey == CozyItemDB.DuckEgg || itemKey == CozyItemDB.ChickenEgg)
             {
+                bool isDuck = itemKey == CozyItemDB.DuckEgg;
                 DrawEllipse(t, 32, 30, 15.5f, 19.5f, outline);
-                DrawEllipse(t, 32, 30, 13.3f, 17.3f, Hex("#FDE047"));
-                DrawEllipse(t, 30, 33, 9.5f, 12.5f, Hex("#FEF08A"));
+                DrawEllipse(t, 32, 30, 13.3f, 17.3f, isDuck ? Hex("#FDE047") : Hex("#FFFBEB"));
+                DrawEllipse(t, 30, 33, 9.5f, 12.5f, isDuck ? Hex("#FEF08A") : Color.white);
                 DrawCircle(t, 26, 39, 3.2f, Color.white);
+            }
+            else if (itemKey == CozyItemDB.Milk)
+            {
+                // ขวดนมวัวอุ่นๆ
+                DrawRoundRect(t, 32, 25, 13f, 17f, 5f, outline);
+                DrawRoundRect(t, 32, 25, 11f, 15f, 4f, Color.white);
+                DrawRoundRect(t, 32, 45, 7f, 5f, 2f, outline);
+                DrawRoundRect(t, 32, 45, 5.2f, 3.4f, 1.5f, Hex("#60A5FA"));
+                DrawRoundRect(t, 32, 24, 10.5f, 5f, 2f, Hex("#93C5FD"));
+            }
+            else if (CozyItemDB.FreshFishOrder.Contains(itemKey) || CozyItemDB.SeaFishOrder.Contains(itemKey))
+            {
+                Color fishCol = itemKey == "clownfish" ? Hex("#F97316") :
+                                itemKey == "squid" ? Hex("#F472B6") :
+                                itemKey == "carp" ? Hex("#EF4444") :
+                                itemKey == "mackerel" ? Hex("#38BDF8") :
+                                itemKey == "seabass" ? Hex("#94A3B8") :
+                                itemKey == "catfish" ? Hex("#64748B") : Hex("#3B82F6");
+                DrawSegment(t, 14, 24, 24, 32, 5.5f, outline);
+                DrawSegment(t, 14, 40, 24, 32, 5.5f, outline);
+                DrawEllipse(t, 35, 32, 16f, 11f, outline);
+                DrawSegment(t, 15, 25, 24, 32, 3.5f, fishCol);
+                DrawSegment(t, 15, 39, 24, 32, 3.5f, fishCol);
+                DrawEllipse(t, 35, 32, 14f, 9f, fishCol);
+                DrawCircle(t, 42, 34, 2.5f, Color.white);
+                DrawCircle(t, 43, 34, 1.3f, outline);
             }
             else
             {
